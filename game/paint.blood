@@ -1,0 +1,256 @@
+namespace game
+
+pub fn bayer(x: i32, y: i32) -> f32 {
+    let idx = ((y & 3) * 4 + (x & 3)) & 15
+    let v: i32 = match idx {
+        0 => 0
+        1 => 8
+        2 => 2
+        3 => 10
+        4 => 12
+        5 => 4
+        6 => 14
+        7 => 6
+        8 => 3
+        9 => 11
+        10 => 1
+        11 => 9
+        12 => 15
+        13 => 7
+        14 => 13
+        _ => 5
+    }
+    (v.to_f32() + 0.5) / 16.0
+}
+
+pub fn clear_buf(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64) needs { std.Unsafe } {
+    let n = gw * gh
+    for i in 0..n {
+        let o = i * 4
+        p.write_at(o, 0)
+        p.write_at(o + 1, 0)
+        p.write_at(o + 2, 0)
+    }
+}
+
+pub fn plot_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32) needs { std.Unsafe } {
+    let ix = std.f32.floor(x).to_i32()
+    let iy = std.f32.floor(y).to_i32()
+    if ix < 0 || iy < 0 { return }
+    let ux = ix.to_u64()
+    let uy = iy.to_u64()
+    if ux >= gw || uy >= gh { return }
+    p.write_at((uy * gw + ux) * 4, 1)
+}
+
+pub fn clear_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ix: i32, iy: i32) needs { std.Unsafe } {
+    if ix < 0 || iy < 0 { return }
+    let ux = ix.to_u64()
+    let uy = iy.to_u64()
+    if ux >= gw || uy >= gh { return }
+    p.write_at((uy * gw + ux) * 4, 0)
+}
+
+pub fn plot_behind(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32) needs { std.Unsafe } {
+    let ix = std.f32.floor(x).to_i32()
+    let iy = std.f32.floor(y).to_i32()
+    if ix < 0 || iy < 0 { return }
+    let ux = ix.to_u64()
+    let uy = iy.to_u64()
+    if ux >= gw || uy >= gh { return }
+    let o = (uy * gw + ux) * 4
+    if p.read_at(o + 2) == 0 { p.write_at(o, 1) }
+}
+
+pub fn plot_a(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32) needs { std.Unsafe } {
+    let ix = std.f32.floor(x).to_i32()
+    let iy = std.f32.floor(y).to_i32()
+    if a > bayer(ix + 1, iy + 2) { plot_px(p, gw, gh, x, y) }
+}
+
+pub fn line_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x0: f32, y0: f32, x1: f32, y1: f32, behind: bool) needs { std.Unsafe } {
+    let m = std.f32.max((x1 - x0).abs(), (y1 - y0).abs())
+    let steps = std.f32.max(1.0, std.f32.ceil(m)).to_i32()
+    for s in 0..=steps {
+        let f = s.to_f32() / steps.to_f32()
+        let x = x0 + (x1 - x0) * f
+        let y = y0 + (y1 - y0) * f
+        if behind { plot_behind(p, gw, gh, x, y) } else { plot_px(p, gw, gh, x, y) }
+    }
+}
+
+pub fn ring_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, rx: f32, alpha: f32, gaps: f32, seed: i32, flat: bool) needs { std.Unsafe } {
+    let ry = if flat { rx * 0.22 } else { rx }
+    let n = std.f32.max(8.0, std.f32.ceil(std.f32.TAU * rx)).to_i32() * 2
+    for s in 0..n {
+        let a = s.to_f32() / n.to_f32() * std.f32.TAU
+        if hash_u32(seed + std.f32.floor(a * rx / 4.0).to_i32()) < gaps { continue }
+        let x = std.f32.floor(cx + rx * std.f32.cos(a)).to_i32()
+        let y = std.f32.floor(cy + ry * std.f32.sin(a)).to_i32()
+        if alpha > bayer(x, y) {
+            plot_behind(p, gw, gh, x.to_f32(), y.to_f32())
+            if flat && rx > 9.0 && std.f32.sin(a) > 0.45 && alpha > 0.6 {
+                plot_behind(p, gw, gh, x.to_f32(), (y + 1).to_f32())
+            }
+        }
+    }
+}
+
+pub fn disc_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32, density: f32) needs { std.Unsafe } {
+    let y0 = std.f32.floor(cy - r).to_i32()
+    let y1 = std.f32.floor(cy + r).to_i32()
+    let x0 = std.f32.floor(cx - r).to_i32()
+    let x1 = std.f32.floor(cx + r).to_i32()
+    let r2 = r * r
+    for y in y0..=y1 {
+        let dy = y.to_f32() + 0.5 - cy
+        for x in x0..=x1 {
+            let dx = x.to_f32() + 0.5 - cx
+            if dx * dx + dy * dy < r2 && density > bayer(x, y) {
+                plot_px(p, gw, gh, x.to_f32(), y.to_f32())
+            }
+        }
+    }
+}
+
+// 3x5 pixel font bitmask (15 bits, MSB = row 0 col 0, LSB = row 4 col 2)
+fn glyph_bits(ch: u8) -> u32 {
+    match ch {
+        48 => 0b111101101101111u32
+        49 => 0b010110010010111u32
+        50 => 0b111001111100111u32
+        51 => 0b111001111001111u32
+        52 => 0b101101111001001u32
+        53 => 0b111100111001111u32
+        54 => 0b111100111101111u32
+        55 => 0b111001010010010u32
+        56 => 0b111101111101111u32
+        57 => 0b111101111001111u32
+        65 => 0b010101111101101u32
+        66 => 0b110101110101110u32
+        67 => 0b011100100100011u32
+        68 => 0b110101101101110u32
+        69 => 0b111100110100111u32
+        70 => 0b111100110100100u32
+        71 => 0b011100101101011u32
+        72 => 0b101101111101101u32
+        73 => 0b111010010010111u32
+        74 => 0b001001001101010u32
+        75 => 0b101101110101101u32
+        76 => 0b100100100100111u32
+        77 => 0b101111111101101u32
+        78 => 0b110101101101101u32
+        79 => 0b010101101101010u32
+        80 => 0b110101110100100u32
+        81 => 0b010101101110011u32
+        82 => 0b110101110101101u32
+        83 => 0b011100010001110u32
+        84 => 0b111010010010010u32
+        85 => 0b101101101101111u32
+        86 => 0b101101101101010u32
+        87 => 0b101101111111101u32
+        88 => 0b101101010101101u32
+        89 => 0b101101010010010u32
+        90 => 0b111001010100111u32
+        46 => 0b000000000000010u32
+        45 => 0b000000111000000u32
+        _ => 0u32
+    }
+}
+
+// align: 0 = left, 1 = center, 2 = right
+pub fn draw_text_buf(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, chars: [u8; 24], len: u64, x_in: i32, y: i32, k: i32, align: u32) needs { std.Unsafe } {
+    if len == 0 { return }
+    let tw = len.to_i32() * 4 * k - k
+    let x = if align == 1 { x_in - tw / 2 } else if align == 2 { x_in - tw } else { x_in }
+    for pass in 0..2u32 {
+        for i in 0..len {
+            let g = glyph_bits(chars[i])
+            if g == 0 { continue }
+            for r in 0..5i32 {
+                for c in 0..3i32 {
+                    let bit = (14 - (r * 3 + c)).to_u32()
+                    if ((g >> bit) & 1) == 0 { continue }
+                    for dy in 0..k {
+                        for dx in 0..k {
+                            let px = x + i.to_i32() * 4 * k + c * k + dx
+                            let py = y + r * k + dy
+                            if pass == 0 {
+                                for oy in -1..=1i32 {
+                                    for ox in -1..=1i32 {
+                                        clear_px(p, gw, gh, px + ox, py + oy)
+                                    }
+                                }
+                            } else {
+                                plot_px(p, gw, gh, px.to_f32(), py.to_f32())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn draw_str(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: str, x: i32, y: i32, k: i32, align: u32) needs { std.Unsafe } {
+    let buf: [u8; 24] = [32u8; 24]
+    let n = if s.len() > 24 { 24u64 } else { s.len() }
+    for i in 0..n { buf[i] = s.byte(i) }
+    draw_text_buf(p, gw, gh, buf, n, x, y, k, align)
+}
+
+pub fn push_fmt_ms(mut buf: [u8; 24], pos_in: u64, ms: u32) -> u64 {
+    let tenths = (ms + 50) / 100
+    let whole = tenths / 10
+    let frac = tenths % 10
+    let digs: [u8; 8] = [48u8; 8]
+    let nd: u64 = 0
+    if whole == 0 {
+        digs[0] = 48u8
+        nd = 1
+    } else {
+        let v = whole
+        while v > 0 && nd < 8 {
+            digs[nd] = (48 + (v % 10)).to_u8()
+            v = v / 10
+            nd = nd + 1
+        }
+    }
+    let pos = pos_in
+    let j = nd
+    while j > 0 && pos < 24 {
+        j = j - 1
+        buf[pos] = digs[j]
+        pos = pos + 1
+    }
+    if pos < 24 { buf[pos] = 46u8; pos = pos + 1 }
+    if pos < 24 { buf[pos] = (48 + frac).to_u8(); pos = pos + 1 }
+    pos
+}
+
+pub fn draw_ms(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ms: u32, x: i32, y: i32, k: i32, align: u32) needs { std.Unsafe } {
+    let buf: [u8; 24] = [32u8; 24]
+    let len = push_fmt_ms(mut buf, 0, ms)
+    draw_text_buf(p, gw, gh, buf, len, x, y, k, align)
+}
+
+pub fn draw_prefix_ms(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, prefix: str, ms: u32, x: i32, y: i32, k: i32, align: u32) needs { std.Unsafe } {
+    let buf: [u8; 24] = [32u8; 24]
+    let n = if prefix.len() > 16 { 16u64 } else { prefix.len() }
+    for i in 0..n { buf[i] = prefix.byte(i) }
+    let len = push_fmt_ms(mut buf, n, ms)
+    draw_text_buf(p, gw, gh, buf, len, x, y, k, align)
+}
+
+pub fn draw_hi_row(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, row: BoardRow, x: i32, y: i32) needs { std.Unsafe } {
+    let buf: [u8; 24] = [32u8; 24]
+    buf[0] = 72u8
+    buf[1] = 73u8
+    buf[2] = 32u8
+    buf[3] = row.c0.to_u8()
+    buf[4] = row.c1.to_u8()
+    buf[5] = row.c2.to_u8()
+    buf[6] = 32u8
+    let len = push_fmt_ms(mut buf, 7, row.ms)
+    draw_text_buf(p, gw, gh, buf, len, x, y, 1, 1)
+}

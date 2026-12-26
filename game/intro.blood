@@ -1,0 +1,349 @@
+namespace game
+
+const WATERLINE: i32 = 146
+const LAND_TOP: f32 = 140.0
+const SLANT: f32 = 0.24
+const AXIS_X: f32 = 66.0
+const INTRO_DROPS: i32 = 16
+const HERO_SHARE: f32 = 0.2
+const HERO_LIFE: f32 = 1.9
+const SMALL_LIFE: f32 = 0.55
+const INTRO_STARS: i32 = 9
+const STAR_SHOW: f32 = 0.5
+const SWELL_LIFE: f32 = 7.0
+const ZX: f32 = 112.0
+const ZY: f32 = 164.0
+
+@derive(Copy, Eq)
+struct IntroDrop {
+    period: f32
+    phase: f32
+    seed: i32
+    x: f32
+    y: f32
+    len: f32
+    hero: bool
+}
+
+@derive(Copy, Eq)
+struct IntroStar {
+    x: f32
+    y: f32
+    seed: i32
+}
+
+fn ellipsoid(px: f32, py: f32, pz: f32, cx: f32, cy: f32, cz: f32, rx: f32, ry: f32, rz: f32) -> f32 {
+    let qx = (px - cx) / rx
+    let qy = (py - cy) / ry
+    let qz = (pz - cz) / rz
+    let k0 = (qx * qx + qy * qy + qz * qz).sqrt()
+    let sx = qx / rx
+    let sy = qy / ry
+    let sz = qz / rz
+    let k1 = (sx * sx + sy * sy + sz * sz).sqrt()
+    k0 * (k0 - 1.0) / std.f32.max(k1, 0.000001)
+}
+
+fn smin(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
+    b + (a - b) * h - k * h * (1.0 - h)
+}
+
+fn body_sdf(x: f32, y: f32, z: f32) -> f32 {
+    let head = ellipsoid(x, y, z, 0.0, 113.0, 0.0, 10.0, 13.0, 11.0)
+    let ears = ellipsoid(x.abs(), y, z, 9.8, 114.0, 0.5, 2.0, 3.5, 2.5)
+    let nose = ellipsoid(x, y, z, 0.0, 116.5, -10.5, 1.8, 3.0, 3.0)
+    let h = std.f32.clamp((y - 121.0) / 13.0, 0.0, 1.0)
+    let ny = y - 121.0 - 13.0 * h
+    let nz = z - 1.0
+    let neck = (x * x + ny * ny + nz * nz).sqrt() - 6.0
+    let torso = ellipsoid(x, y, z, 0.0, 158.0, 0.0, 31.0, 27.0, 15.0)
+    smin(smin(smin(smin(head, ears, 1.0), nose, 1.0), neck, 3.0), torso, 5.0)
+}
+
+fn shade_figure(bx: f32, by: f32, bz: f32, lit: f32) -> f32 {
+    if by > 124.0 { return lit }
+    if bz < -5.0 && by > 104.0 {
+        let dx = bx.abs() - 4.0
+        let eye = dx.abs() < 1.8 && (by - (112.3 - 0.35 * dx * dx)).abs() < 0.6
+        let smile = bx.abs() < 2.6 && (by - (121.6 - 0.18 * bx * bx)).abs() < 0.6
+        if eye || smile { return 0.0 }
+        return std.f32.max(lit, 0.8)
+    }
+    if bz > -3.0 || by < 104.5 { 0.5 * lit } else { lit }
+}
+
+fn figure_bob(t: f32) -> f32 {
+    std.f32.round(std.f32.sin(std.f32.TAU * t / 4.0))
+}
+
+fn eval_sdf(x: f32, y: f32, z: f32, s: f32, c: f32) -> f32 {
+    let dx = x - AXIS_X
+    body_sdf(dx * c - z * s, y, dx * s + z * c)
+}
+
+pub fn figure_lit(x: f32, y_in: f32, t: f32) -> f32 {
+    if y_in >= WATERLINE.to_f32() || y_in < 96.0 || (x - AXIS_X).abs() > 34.0 { return -1.0 }
+    let y = y_in + figure_bob(t)
+    let yaw = std.f32.TAU * t / LOOP_DUR
+    let s = std.f32.sin(yaw)
+    let c = std.f32.cos(yaw)
+    let z: f32 = 34.0
+    for step in 0..96u32 {
+        let d = eval_sdf(x, y, z, s, c)
+        if d < 0.02 {
+            let e: f32 = 0.3
+            let nx = eval_sdf(x + e, y, z, s, c) - eval_sdf(x - e, y, z, s, c)
+            let ny = eval_sdf(x, y + e, z, s, c) - eval_sdf(x, y - e, z, s, c)
+            let nz = eval_sdf(x, y, z + e, s, c) - eval_sdf(x, y, z - e, s, c)
+            let l = std.f32.max(0.000001, (nx * nx + ny * ny + nz * nz).sqrt())
+            let lit = smoothstep(-0.45, 0.5, (-0.55 * nx - 0.5 * ny + 0.67 * nz) / l)
+            let dx = x - AXIS_X
+            return shade_figure(dx * c - z * s, y, dx * s + z * c, lit)
+        }
+        z = z - d * 0.9
+        if z < -34.0 { break }
+    }
+    -1.0
+}
+
+fn drop_period(i: i32) -> f32 {
+    let idx = std.f32.floor(hash_u32(i * 17 + 3) * 4.0).to_i32() % 4
+    if idx == 0 { 1.0 } else if idx == 1 { 1.2 } else if idx == 2 { 1.5 } else { 2.0 }
+}
+
+fn intro_drop(i: i32, k: i32) -> IntroDrop {
+    let period = drop_period(i)
+    let n = std.f32.round(LOOP_DUR / period).to_i32()
+    let kk = ((k % n) + n) % n
+    let seed = i * 7919 + kk * 104729
+    let phase = hash_u32(i * 31 + 5) * period
+    let iw = INTRO_W.to_f32()
+    let ih = INTRO_H.to_f32()
+    IntroDrop {
+        period: period,
+        phase: phase,
+        seed: seed,
+        x: -6.0 + hash_u32(seed + 2) * (iw + 6.0),
+        y: LAND_TOP + std.f32.pow(hash_u32(seed + 1), 0.8) * (ih - 1.0 - LAND_TOP),
+        len: 10.0 + hash_u32(seed + 3) * 15.0,
+        hero: hash_u32(seed + 4) < HERO_SHARE,
+    }
+}
+
+fn star_period(i: i32) -> f32 {
+    let idx = std.f32.floor(hash_u32(i * 13 + 9) * 3.0).to_i32() % 3
+    if idx == 0 { 3.0 } else if idx == 1 { 4.0 } else { 6.0 }
+}
+
+fn star_phase(i: i32) -> f32 {
+    hash_u32(i * 41 + 1) * star_period(i)
+}
+
+fn intro_star(i: i32, k: i32) -> IntroStar {
+    let sp = star_period(i)
+    let n = std.f32.round(LOOP_DUR / sp).to_i32()
+    let kk = ((k % n) + n) % n
+    let seed = i * 997 + kk * 7717
+    let iw = INTRO_W.to_f32()
+    let x = 6.0 + hash_u32(seed + 1) * (iw - 12.0)
+    let y = 8.0 + hash_u32(seed + 2) * 118.0
+    if y > 88.0 && x >= 40.0 && x < 90.0 {
+        x = if x < 65.0 { x - 28.0 } else { x + 28.0 }
+    }
+    IntroStar { x: x, y: y, seed: seed }
+}
+
+pub fn intro_sounds(mut w: World, t: f32) {
+    for i in 0..INTRO_DROPS {
+        let iu = i.to_u64()
+        let p = intro_drop(i, 0)
+        let k = std.f32.floor((t + p.phase) / p.period).to_i32()
+        if w.intro_k_set[iu] != 0 && k != w.intro_k[iu] {
+            let d = intro_drop(i, k - 1)
+            if figure_lit(d.x, d.y, t) < 0.0 {
+                let big: u32 = if d.hero { 1 } else { 0 }
+                drop_sound(mut w, big, d.x)
+            }
+        }
+        w.intro_k[iu] = k
+        w.intro_k_set[iu] = 1
+    }
+    for i in 0..INTRO_STARS {
+        let iu = i.to_u64()
+        let k = std.f32.floor((t + star_phase(i)) / star_period(i)).to_i32()
+        if w.star_k_set[iu] != 0 && k != w.star_k[iu] {
+            let st = intro_star(i, k)
+            let f1 = rng_range(mut w, 1900.0, 3100.0)
+            let amp = rng_range(mut w, 0.05, 0.08)
+            let pan = (st.x / INTRO_W.to_f32() - 0.5) * 1.5
+            push_tap(mut w, f1, amp, pan)
+        }
+        w.star_k[iu] = k
+        w.star_k_set[iu] = 1
+    }
+}
+
+pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
+    let gw = INTRO_W.to_u64()
+    let gh = INTRO_H.to_u64()
+    clear_buf(p, gw, gh)
+
+    // Figure ray-march -> channel 0 (on) & channel 1 (fig mask)
+    for y in 96..WATERLINE {
+        for x in 30..103i32 {
+            let lit = figure_lit(x.to_f32() + 0.5, y.to_f32() + 0.5, t)
+            if lit >= 0.0 {
+                let o = (y.to_u64() * gw + x.to_u64()) * 4
+                p.write_at(o + 1, 1)
+                if lit > bayer(x, y) { p.write_at(o, 1) }
+            }
+        }
+    }
+    // Figure halo (1px dilation of channel 1 -> channel 2)
+    for y in 94..(WATERLINE + 1) {
+        for x in 28..105i32 {
+            let h: u8 = 0
+            for dy in -1..=1i32 {
+                if h != 0 { break }
+                for dx in -1..=1i32 {
+                    let ny = y + dy
+                    let nx = x + dx
+                    if nx >= 0 && ny >= 0 && nx < INTRO_W.to_i32() && ny < INTRO_H.to_i32() {
+                        let o2 = (ny.to_u64() * gw + nx.to_u64()) * 4
+                        if p.read_at(o2 + 1) != 0 { h = 1; break }
+                    }
+                }
+            }
+            let o = (y.to_u64() * gw + x.to_u64()) * 4
+            p.write_at(o + 2, h)
+        }
+    }
+
+    // 4 water swells
+    let swells: [f32; 4] = [0.3, 3.4, 6.1, 9.0]
+    for j in 0..4u64 {
+        let sw = swells[j]
+        for k_i in -1..=0i32 {
+            let age = (t - sw - k_i.to_f32() * LOOP_DUR) / SWELL_LIFE
+            if age >= 0.0 && age < 1.0 {
+                let rad = 33.0 + 50.0 * ease_out(age)
+                let alpha = 1.25 * std.f32.pow(1.0 - age, 1.3)
+                ring_px(p, gw, gh, AXIS_X, (WATERLINE + 1).to_f32(), rad, alpha, 0.15 + 0.5 * age, j.to_i32() * 1000, true)
+            }
+        }
+    }
+
+    // 16 slanted raindrops + ripples
+    for i in 0..INTRO_DROPS {
+        let dp = intro_drop(i, 0)
+        let k = std.f32.floor((t + dp.phase) / dp.period).to_i32()
+        let d = intro_drop(i, k)
+        let u = (t + dp.phase) / dp.period - k.to_f32()
+        let foot = -2.0 + (d.y + 2.0) * u
+        let xf = d.x + (d.y - foot) * SLANT
+        line_px(p, gw, gh, xf, foot, xf + d.len * SLANT, foot - d.len, d.y < (WATERLINE + 3).to_f32())
+        for kb in (k - 3)..k {
+            let db = intro_drop(i, kb)
+            let landed = (kb + 1).to_f32() * dp.period - dp.phase
+            let age = t - landed
+            if figure_lit(db.x, db.y, landed) >= 0.0 { continue }
+            let depth = 0.45 + 0.8 * (db.y - LAND_TOP) / (INTRO_H.to_f32() - LAND_TOP)
+            if db.hero && age < HERO_LIFE {
+                let lags: [f32; 2] = [0.0, 0.22]
+                for r in 0..2u64 {
+                    let a = (age - lags[r]) / (HERO_LIFE - lags[r])
+                    if a > 0.0 {
+                        ring_px(p, gw, gh, db.x, db.y, 1.0 + 21.0 * depth * ease_out(a), 1.4 * std.f32.pow(1.0 - a, 1.4), 0.1 + 0.55 * a, db.seed + r.to_i32(), true)
+                    }
+                }
+                if age < 0.32 {
+                    let f = age / 0.32
+                    let sp_dx: [f32; 3] = [-2.2, 0.3, 2.4]
+                    let sp_h: [f32; 3] = [4.0, 6.0, 3.5]
+                    for si in 0..3u64 {
+                        plot_behind(p, gw, gh, db.x + sp_dx[si] * f * 1.6, db.y - sp_h[si] * 4.0 * f * (1.0 - f))
+                    }
+                }
+            } else if !db.hero && age < SMALL_LIFE {
+                let a = age / SMALL_LIFE
+                ring_px(p, gw, gh, db.x, db.y, 1.0 + 5.0 * depth * ease_out(a), 1.3 * (1.0 - a), 0.2, db.seed, true)
+            }
+        }
+    }
+
+    // 9 twinkling stars
+    for i in 0..INTRO_STARS {
+        let sp = star_period(i)
+        let ph = star_phase(i)
+        let k = std.f32.floor((t + ph) / sp).to_i32()
+        let u = ((t + ph) / sp - k.to_f32()) / STAR_SHOW
+        if u >= 1.0 { continue }
+        let st = intro_star(i, k)
+        let size = ease_back(u / 0.14) * (1.0 - smoothstep(0.7, 1.0, u)) * (1.0 + 0.08 * std.f32.sin(u * 40.0))
+        let turn = hash_u32(st.seed + 5) * std.f32.TAU + u * 0.9
+        let rad = 6.0 + hash_u32(st.seed + 6) * 4.5
+        for ray in 0..8i32 {
+            let a = turn + ray.to_f32() * std.f32.TAU / 8.0
+            let alt: f32 = if (ray % 2) != 0 { 0.55 } else { 1.0 }
+            let len = rad * size * alt * (0.75 + 0.5 * hash_u32(st.seed + 10 + ray))
+            line_px(p, gw, gh, st.x, st.y, st.x + len * std.f32.cos(a), st.y + len * std.f32.sin(a), true)
+        }
+        if size > 0.5 {
+            plot_behind(p, gw, gh, st.x, st.y)
+            plot_behind(p, gw, gh, st.x - 1.0, st.y)
+            plot_behind(p, gw, gh, st.x, st.y - 1.0)
+            plot_behind(p, gw, gh, st.x - 1.0, st.y - 1.0)
+        }
+    }
+
+    // Bottom shimmer rows (y=172, 177)
+    let ys: [i32; 2] = [172, 177]
+    for row in 0..2u64 {
+        let dir: i32 = if (row % 2) != 0 { -1 } else { 1 }
+        let mult: f32 = (1 + (row % 2)).to_f32()
+        let shift = dir * std.f32.floor(t / LOOP_DUR * 64.0 * mult).to_i32()
+        let thresh: f32 = 0.12 + 0.06 * row.to_f32()
+        for x in 0..INTRO_W.to_i32() {
+            let m = (((x + shift) % 64) + 64) % 64
+            let cell = m / 3
+            if hash_u32(row.to_i32() * 101 + cell) < thresh {
+                plot_behind(p, gw, gh, x.to_f32(), ys[row].to_f32())
+            }
+        }
+    }
+}
+
+pub fn draw_zoom(p: std.ffi.MutPtr<u8>, intro_t: f32, mode_t: f32) needs { std.Unsafe } {
+    let gw = INTRO_W.to_u64()
+    let gh = INTRO_H.to_u64()
+    draw_intro(p, intro_t)
+    // Copy channel 0 -> channel 1 (src), clear channel 0
+    let total = gw * gh
+    for i in 0..total {
+        let o = i * 4
+        p.write_at(o + 1, p.read_at(o))
+        p.write_at(o, 0)
+    }
+    let u = std.f32.clamp(mode_t / ZOOM_DUR, 0.0, 1.0)
+    let e = u * u * (3.0 - 2.0 * u)
+    let s = 1.0 + 9.0 * e
+    let fw = INTRO_W.to_f32()
+    let fh = INTRO_H.to_f32()
+    let cx = fw * 0.5 + (ZX - fw * 0.5) * e
+    let cy = fh * 0.5 + (ZY - fh * 0.5) * e
+    let fade = 1.0 - smoothstep(0.55, 1.0, u)
+    for y in 0..INTRO_H.to_i32() {
+        for x in 0..INTRO_W.to_i32() {
+            let sx = std.f32.floor(cx + (x.to_f32() + 0.5 - fw * 0.5) / s).to_i32()
+            let sy = std.f32.floor(cy + (y.to_f32() + 0.5 - fh * 0.5) / s).to_i32()
+            if sx >= 0 && sx < INTRO_W.to_i32() && sy >= 0 && sy < INTRO_H.to_i32() {
+                let so = (sy.to_u64() * gw + sx.to_u64()) * 4
+                if p.read_at(so + 1) != 0 && fade > bayer(x, y) {
+                    let dst = (y.to_u64() * gw + x.to_u64()) * 4
+                    p.write_at(dst, 1)
+                }
+            }
+        }
+    }
+}

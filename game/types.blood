@@ -1,0 +1,354 @@
+namespace game
+
+pub const INTRO_W: u32 = 135
+pub const INTRO_H: u32 = 180
+pub const W: u32 = 180
+pub const H: u32 = 240
+
+pub const MODE_TITLE: u32 = 0
+pub const MODE_ZOOM: u32 = 1
+pub const MODE_PLAY: u32 = 2
+pub const MODE_INITIALS: u32 = 3
+pub const MODE_BOARD: u32 = 4
+
+pub const KIND_HUNTER: u32 = 0
+pub const KIND_PUFFER: u32 = 1
+pub const KIND_SCHOOL: u32 = 2
+pub const KIND_EEL: u32 = 3
+
+pub const STATE_SWIM: u32 = 0
+pub const STATE_TELL: u32 = 1
+pub const STATE_LUNGE: u32 = 2
+pub const STATE_REST: u32 = 3
+pub const STATE_PUFF: u32 = 4
+
+pub const FISH_SCALE: f32 = 1.15
+pub const FISH_R: f32 = 2.6
+pub const MAX_SPEED: f32 = 95.0
+pub const ENEMY_SCALE: f32 = 1.5
+pub const ENEMY_R: f32 = 3.0
+pub const SPAWN_FADE: f32 = 0.7
+
+pub const ZOOM_DUR: f32 = 1.6
+pub const FADE_IN: f32 = 0.6
+pub const LOOP_DUR: f32 = 12.0
+
+pub const MAX_DROPS: u64 = 32
+pub const MAX_SPLASHES: u64 = 32
+pub const MAX_WAKES: u64 = 16
+pub const MAX_ENEMIES: u64 = 8
+pub const SCHOOL_SIZE: u64 = 6
+pub const EEL_TRAIL_MAX: u64 = 160
+pub const EEL_SEGS_MAX: u64 = 18
+
+@derive(Copy, Eq)
+pub struct Input {
+    dt: f32
+    bits: u32
+    x: f32
+    y: f32
+}
+
+@derive(Copy, Eq)
+pub struct Fish {
+    x: f32
+    y: f32
+    vx: f32
+    vy: f32
+    ang: f32
+}
+
+@derive(Copy, Eq)
+pub struct Drop {
+    active: u32
+    x: f32
+    y: f32
+    t: f32
+    warn: f32
+    big: u32
+    seed: u32
+}
+
+@derive(Copy, Eq)
+pub struct Splash {
+    active: u32
+    x: f32
+    y: f32
+    age: f32
+    big: u32
+    seed: u32
+}
+
+@derive(Copy, Eq)
+pub struct Wake {
+    active: u32
+    x: f32
+    y: f32
+    age: f32
+}
+
+@derive(Copy, Eq)
+pub struct SchoolFish {
+    dead: u32
+    x: f32
+    y: f32
+    vx: f32
+    vy: f32
+    dead_t: f32
+}
+
+@derive(Copy, Eq)
+pub struct Pt {
+    x: f32
+    y: f32
+}
+
+@derive(Copy, Eq)
+pub struct Enemy {
+    active: u32
+    kind: u32
+    x: f32
+    y: f32
+    vx: f32
+    vy: f32
+    ang: f32
+    age: f32
+    st: f32
+    state: u32
+    dead: u32
+    dead_t: f32
+    flank: f32
+    wits: f32
+    puff: f32
+    slot: u32
+}
+
+@derive(Copy, Eq)
+pub struct Sfx {
+    kind: u32
+    f0: f32
+    amp: f32
+    decay: f32
+    pan: f32
+    delay: f32
+}
+
+@derive(Copy, Eq)
+pub struct BoardRow {
+    c0: u32
+    c1: u32
+    c2: u32
+    ms: u32
+}
+
+@derive(Copy)
+pub struct World {
+    magic: u32
+    mode: u32
+    mode_t: f32
+    intro_t: f32
+    clock_t: f32
+    rng: u32
+
+    muted: u32
+    is_touch: u32
+    tilt_on: u32
+    tilt_active: u32
+    tilt_x: f32
+    tilt_y: f32
+
+    has_token: u32
+    run_id: u32
+    submit_id: u32
+    load_board_id: u32
+    sending: u32
+
+    board_len: u32
+    last_rank: u32
+    last_ms: u32
+    init_c0: u32
+    init_c1: u32
+    init_c2: u32
+    init_slot: u32
+    board: [BoardRow; 10]
+
+    run_time: f32
+    dead: u32
+    dead_t: f32
+    fish: Fish
+    has_target: u32
+    target_x: f32
+    target_y: f32
+    spawn_acc: f32
+    wake_acc: f32
+    enemy_t: f32
+    amb_t: f32
+
+    drops: [Drop; 32]
+    splashes: [Splash; 32]
+    wakes: [Wake; 16]
+    enemies: [Enemy; 8]
+    school_fish: [SchoolFish; 12]
+    eel_trail: [Pt; 160]
+    eel_trail_len: u32
+    eel_segs: [Pt; 18]
+    eel_segs_len: u32
+
+    intro_k: [i32; 16]
+    intro_k_set: [u32; 16]
+    star_k: [i32; 9]
+    star_k_set: [u32; 9]
+
+    sfx_count: u32
+    sfx: [Sfx; 16]
+}
+
+@overflow(wrap)
+pub fn hash_u32(n: i32) -> f32 {
+    let x: u32 = (n.to_u32() * 0x9e3779b9u32) ^ 0x85ebca6bu32
+    let x2: u32 = x ^ (x >> 15)
+    let x3: u32 = x2 * 0x2c1b3c6du32
+    let x4: u32 = x3 ^ (x3 >> 12)
+    (x4 & 0xffffu32).to_f32() / 65535.0
+}
+
+@overflow(wrap)
+pub fn rng_next_u32(mut w: World) -> u32 {
+    let x: u32 = w.rng
+    let x2: u32 = if x == 0 { 0x6d2b79f5u32 } else { x }
+    let a: u32 = x2 ^ (x2 << 13)
+    let b: u32 = a ^ (a >> 17)
+    let c: u32 = b ^ (b << 5)
+    w.rng = c
+    c
+}
+
+pub fn rng_01(mut w: World) -> f32 {
+    let v = rng_next_u32(mut w)
+    (v & 0xffffffu32).to_f32() / 16777216.0
+}
+
+pub fn rng_range(mut w: World, a: f32, b: f32) -> f32 {
+    a + rng_01(mut w) * (b - a)
+}
+
+pub fn ease_out(x: f32) -> f32 {
+    let c = 1.0 - std.f32.clamp(x, 0.0, 1.0)
+    1.0 - c * c * c
+}
+
+pub fn ease_back(x: f32) -> f32 {
+    let c = std.f32.clamp(x, 0.0, 1.0) - 1.0
+    1.0 + 2.7 * c * c * c + 1.7 * c * c
+}
+
+pub fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn grid_width_of(w: World) -> u32 {
+    if w.mode == MODE_TITLE || w.mode == MODE_ZOOM { INTRO_W } else { W }
+}
+
+pub fn grid_height_of(w: World) -> u32 {
+    if w.mode == MODE_TITLE || w.mode == MODE_ZOOM { INTRO_H } else { H }
+}
+
+pub fn push_plip(mut w: World, f0: f32, amp: f32, decay: f32, pan: f32, delay: f32) {
+    if w.sfx_count >= 16 { return }
+    let idx = w.sfx_count.to_u64()
+    w.sfx[idx] = Sfx { kind: 1, f0: f0, amp: amp, decay: decay, pan: pan, delay: delay }
+    w.sfx_count = w.sfx_count + 1
+}
+
+pub fn push_tap(mut w: World, f0: f32, amp: f32, pan: f32) {
+    if w.sfx_count >= 16 { return }
+    let idx = w.sfx_count.to_u64()
+    w.sfx[idx] = Sfx { kind: 2, f0: f0, amp: amp, decay: 0.0, pan: pan, delay: 0.0 }
+    w.sfx_count = w.sfx_count + 1
+}
+
+pub fn drop_sound(mut w: World, big: u32, x: f32) {
+    let gw = grid_width_of(w).to_f32()
+    let pan = (x / gw - 0.5) * 1.5
+    if big != 0 {
+        let f = rng_range(mut w, 380.0, 640.0)
+        push_plip(mut w, f, 0.5, 16.0, pan, 0.0)
+    } else {
+        let f = rng_range(mut w, 650.0, 1250.0)
+        let amp = rng_range(mut w, 0.25, 0.4)
+        push_plip(mut w, f, amp, 28.0, pan, 0.0)
+    }
+}
+
+pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
+pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0 } }
+pub fn empty_wake() -> Wake { Wake { active: 0, x: 0.0, y: 0.0, age: 0.0 } }
+pub fn empty_sf() -> SchoolFish { SchoolFish { dead: 1, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, dead_t: 0.0 } }
+pub fn empty_pt() -> Pt { Pt { x: 0.0, y: 0.0 } }
+pub fn empty_enemy() -> Enemy {
+    Enemy {
+        active: 0, kind: 0, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, ang: 0.0,
+        age: 0.0, st: 0.0, state: STATE_SWIM, dead: 0, dead_t: 0.0,
+        flank: 0.0, wits: 0.5, puff: 0.0, slot: 0,
+    }
+}
+pub fn empty_sfx() -> Sfx { Sfx { kind: 0, f0: 0.0, amp: 0.0, decay: 0.0, pan: 0.0, delay: 0.0 } }
+pub fn empty_row() -> BoardRow { BoardRow { c0: 65, c1: 65, c2: 65, ms: 0 } }
+
+pub fn fresh() -> World {
+    World {
+        magic: 0x52504c31u32,
+        mode: MODE_TITLE,
+        mode_t: 0.0,
+        intro_t: 0.0,
+        clock_t: 0.0,
+        rng: 0x9e3779b9u32,
+        muted: 0,
+        is_touch: 0,
+        tilt_on: 1,
+        tilt_active: 0,
+        tilt_x: 0.0,
+        tilt_y: 0.0,
+        has_token: 0,
+        run_id: 0,
+        submit_id: 0,
+        load_board_id: 0,
+        sending: 0,
+        board_len: 255,
+        last_rank: 0,
+        last_ms: 0,
+        init_c0: 65,
+        init_c1: 65,
+        init_c2: 65,
+        init_slot: 0,
+        board: [empty_row(); 10],
+        run_time: 0.0,
+        dead: 0,
+        dead_t: 0.0,
+        fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI },
+        has_target: 0,
+        target_x: 90.0,
+        target_y: 148.8,
+        spawn_acc: 0.4,
+        wake_acc: 0.0,
+        enemy_t: 5.0,
+        amb_t: 0.0,
+        drops: [empty_drop(); 32],
+        splashes: [empty_splash(); 32],
+        wakes: [empty_wake(); 16],
+        enemies: [empty_enemy(); 8],
+        school_fish: [empty_sf(); 12],
+        eel_trail: [empty_pt(); 160],
+        eel_trail_len: 0,
+        eel_segs: [empty_pt(); 18],
+        eel_segs_len: 0,
+        intro_k: [0; 16],
+        intro_k_set: [0; 16],
+        star_k: [0; 9],
+        star_k_set: [0; 9],
+        sfx_count: 0,
+        sfx: [empty_sfx(); 16],
+    }
+}

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:wasm": "BLOOD_CC=clang-19 BLOOD_WASM_LD=/usr/lib/llvm-19/bin/wasm-ld blood build game.main --target wasm32-unknown-unknown --emit cdylib -o public/game.wasm",
     "dev": "wrangler dev",
     "test": "node --test",
     "deploy": "wrangler deploy",

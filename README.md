@@ -23,10 +23,18 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
 
 ## How it's built
 
-- `public/index.html`: the whole game, one file, no build. A 135x180 1-bit canvas scaled up
-  with crisp pixels, Bayer dither for every fade, Web Audio for the plips. The intro is a port
-  of the fframes video (ray-marched figure, rain, ripples, stars).
-- `src/worker.js`: a Cloudflare Worker that serves the page and the board API, on Workers KV
+- `game/*.blood` + `package.blood`: the game simulation, intro ray-marcher, enemies, 1-bit Bayer
+  dither renderer, and 3x5 pixel font written in [Blood](https://github.com/anomalyco/blood) and
+  compiled to `public/game.wasm` (`wasm32-unknown-unknown`, zero host imports).
+  - `game/types.blood` & `game/world.blood`: state structs, RNG, mode loop, fish steering, drops, splashes, wakes.
+  - `game/enemies.blood`: hunter, puffer, school, and eel behaviors and collisions.
+  - `game/intro.blood`: the rain-pool intro loop (ray-marched figure, rain, ripples, stars, zoom).
+  - `game/paint.blood` & `game/draw.blood`: 1-bit pixel primitives, Bayer dithering, 3x5 font, all screens.
+  - `game/main.blood`: wasm32 FFI exports (`tick`, `width`, `height`, `state_bytes`, input/board/sfx bridges).
+  - `game/world_tests.blood`: unit tests (`blood test`).
+- `public/index.html`: thin browser shell loading `public/game.wasm` onto a pixelated canvas,
+  synthesising Web Audio plips/taps from wasm sound events, and talking to `/api/*`.
+- `src/worker.js`: a Cloudflare Worker that serves `public/` and the board API, on Workers KV
   (one key holds the top 10; used run tokens are keys that expire).
   `/api/start` signs a run token (HMAC with `SECRET`); `/api/score` takes initials and a score
   once per token and only if the score is no longer than the real time since the token.
@@ -34,6 +42,10 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
 ## Work on it
 
 ```sh
+blood test                                                                                              # Blood unit tests
+blood check && blood lint                                                                               # Blood type & lint checks
+BLOOD_CC=clang-19 BLOOD_WASM_LD=/usr/lib/llvm-19/bin/wasm-ld \
+  blood build game.main --target wasm32-unknown-unknown --emit cdylib -o public/game.wasm               # build wasm
 npm install
 echo "SECRET=$(openssl rand -hex 32)" > .dev.vars
 npm run dev          # worker + local KV on http://localhost:8787

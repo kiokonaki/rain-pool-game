@@ -1,0 +1,22 @@
+Package {
+    name: "game"
+    version: "0.1.0"
+    src: "game"
+    entry: "game.main"
+    ffi: Ffi {
+        symbols: [
+            "tick",
+            "width",
+            "height",
+            "state_bytes",
+            "grid_w",
+            "grid_h",
+            "read_info",
+            "read_sfx",
+            "set_env",
+            "set_tilt",
+            "set_board",
+            "send_key",
+        ]
+    }
+}

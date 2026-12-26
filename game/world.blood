@@ -1,0 +1,345 @@
+namespace game
+
+pub fn clear_splashes(mut w: World) {
+    for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }
+}
+
+pub fn go_mode(mut w: World, m: u32) {
+    w.mode = m
+    w.mode_t = 0.0
+    if m == MODE_BOARD || m == MODE_INITIALS {
+        clear_splashes(mut w)
+        w.amb_t = 0.0
+    }
+}
+
+pub fn new_run(mut w: World) {
+    w.run_time = 0.0
+    w.dead = 0
+    w.dead_t = 0.0
+    w.fish = Fish { x: W.to_f32() * 0.5, y: H.to_f32() * 0.62, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI }
+    w.has_target = 0
+    w.target_x = w.fish.x
+    w.target_y = w.fish.y
+    w.spawn_acc = 0.4
+    w.wake_acc = 0.0
+    w.enemy_t = 5.0
+    w.has_token = 0
+    for i in 0..MAX_DROPS { w.drops[i].active = 0 }
+    for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }
+    for i in 0..MAX_WAKES { w.wakes[i].active = 0 }
+    for i in 0..MAX_ENEMIES { w.enemies[i].active = 0 }
+    for i in 0..12u64 { w.school_fish[i].dead = 1 }
+    w.eel_trail_len = 0
+    w.eel_segs_len = 0
+    w.run_id = w.run_id + 1
+}
+
+pub fn add_splash(mut w: World, x: f32, y: f32, big: u32, seed: u32) {
+    for i in 0..MAX_SPLASHES {
+        if w.splashes[i].active == 0 {
+            w.splashes[i] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed }
+            return
+        }
+    }
+    w.splashes[0] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed }
+}
+
+pub fn add_wake(mut w: World, x: f32, y: f32) {
+    for i in 0..MAX_WAKES {
+        if w.wakes[i].active == 0 {
+            w.wakes[i] = Wake { active: 1, x: x, y: y, age: 0.0 }
+            return
+        }
+    }
+    w.wakes[0] = Wake { active: 1, x: x, y: y, age: 0.0 }
+}
+
+pub fn die(mut w: World) {
+    if w.dead != 0 { return }
+    w.dead = 1
+    let pan = w.fish.x / W.to_f32() - 0.5
+    let f0 = rng_range(mut w, 150.0, 190.0)
+    push_plip(mut w, f0, 0.6, 9.0, pan, 0.0)
+    let f1 = rng_range(mut w, 900.0, 1400.0)
+    push_plip(mut w, f1, 0.14, 30.0, pan, 0.3)
+    let f2 = rng_range(mut w, 900.0, 1400.0)
+    push_plip(mut w, f2, 0.14, 30.0, pan, 0.55)
+    let f3 = rng_range(mut w, 900.0, 1400.0)
+    push_plip(mut w, f3, 0.14, 30.0, pan, 0.85)
+}
+
+pub fn spawn_drop(mut w: World) {
+    let wf = W.to_f32()
+    let hf = H.to_f32()
+    let warn = std.f32.max(0.5, 1.05 - w.run_time * 0.007)
+    let big: u32 = if rng_01(mut w) < 0.15 { 1 } else { 0 }
+    let aimed = rng_01(mut w) < 0.6
+    let rx = if aimed {
+        w.fish.x + w.fish.vx * warn + rng_range(mut w, -7.0, 7.0)
+    } else {
+        rng_range(mut w, 4.0, wf - 4.0)
+    }
+    let ry = if aimed {
+        w.fish.y + w.fish.vy * warn + rng_range(mut w, -7.0, 7.0)
+    } else {
+        rng_range(mut w, 14.0, hf - 4.0)
+    }
+    let x = std.f32.clamp(rx, 3.0, wf - 3.0)
+    let y = std.f32.clamp(ry, 12.0, hf - 3.0)
+    let seed = rng_next_u32(mut w) % 1000000u32
+    for i in 0..MAX_DROPS {
+        if w.drops[i].active == 0 {
+            w.drops[i] = Drop { active: 1, x: x, y: y, t: 0.0, warn: warn, big: big, seed: seed }
+            return
+        }
+    }
+}
+
+pub fn splash_impact(mut w: World, x: f32, y: f32, big: u32, seed: u32, harmless: bool) -> bool {
+    add_splash(mut w, x, y, big, seed)
+    drop_sound(mut w, big, x)
+    drop_hits_enemies(mut w, x, y, big)
+    if harmless { return false }
+    let d = std.f32.hypot(w.fish.x - x, w.fish.y - y)
+    let hit_r = if big != 0 { 6.0 } else { 3.5 }
+    if d < hit_r + FISH_R { return true }
+    if d < 18.0 {
+        let k = (18.0 - d) * 4.0 / std.f32.max(d, 0.5)
+        w.fish.vx = w.fish.vx + (w.fish.x - x) * k
+        w.fish.vy = w.fish.vy + (w.fish.y - y) * k
+    }
+    false
+}
+
+pub fn qualifies(w: World, ms: u32) -> bool {
+    if w.board_len == 255 || ms == 0 { return false }
+    if w.board_len < 10 { return true }
+    ms > w.board[9].ms
+}
+
+pub fn cycle_initial(mut w: World, idx: u32, delta: i32) {
+    w.init_slot = idx
+    let cur = if idx == 0 { w.init_c0 } else if idx == 1 { w.init_c1 } else { w.init_c2 }
+    let off = (cur.to_i32() - 65 + delta + 26) % 26
+    let next = (65 + off).to_u32()
+    if idx == 0 { w.init_c0 = next }
+    else if idx == 1 { w.init_c1 = next }
+    else { w.init_c2 = next }
+    let f = rng_range(mut w, 700.0, 1100.0)
+    push_plip(mut w, f, 0.15, 30.0, 0.0, 0.0)
+}
+
+pub fn submit_initials(mut w: World) {
+    if w.sending != 0 { return }
+    w.sending = 1
+    w.submit_id = w.submit_id + 1
+}
+
+pub fn letter_x(i: u32) -> f32 {
+    W.to_f32() * 0.5 - 22.0 + i.to_f32() * 17.0
+}
+
+pub fn handle_press(mut w: World, px: f32, py: f32) {
+    let gw = grid_width_of(w).to_f32()
+    if w.mode != MODE_PLAY && w.mode != MODE_ZOOM && px > gw - 16.0 && py < 14.0 {
+        w.muted = if w.muted == 0 { 1 } else { 0 }
+        return
+    }
+    if w.mode != MODE_PLAY && w.mode != MODE_ZOOM && w.is_touch != 0 && px < 36.0 && py < 14.0 {
+        w.tilt_on = if w.tilt_on == 0 { 1 } else { 0 }
+        let f = rng_range(mut w, 700.0, 1100.0)
+        push_plip(mut w, f, 0.15, 30.0, 0.0, 0.0)
+        return
+    }
+    if w.mode == MODE_TITLE {
+        go_mode(mut w, MODE_ZOOM)
+    } else if w.mode == MODE_BOARD {
+        new_run(mut w)
+        go_mode(mut w, MODE_PLAY)
+    } else if w.mode == MODE_INITIALS {
+        let ly: f32 = 114.0
+        for i in 0..3u32 {
+            if (px - (letter_x(i) + 4.0)).abs() < 8.0 {
+                if py > ly - 14.0 && py < ly - 2.0 { cycle_initial(mut w, i, -1); return }
+                if py > ly + 15.0 && py < ly + 27.0 { cycle_initial(mut w, i, 1); return }
+                if py >= ly - 2.0 && py <= ly + 15.0 { cycle_initial(mut w, i, 1); return }
+            }
+        }
+        if py > 148.0 && py < 174.0 && (px - W.to_f32() * 0.5).abs() < 16.0 {
+            submit_initials(mut w)
+        }
+    }
+}
+
+pub fn handle_key(mut w: World, code: u32) {
+    if code == 6 {
+        w.muted = if w.muted == 0 { 1 } else { 0 }
+        return
+    }
+    if code == 7 {
+        w.sending = 0
+        go_mode(mut w, MODE_BOARD)
+        return
+    }
+    if w.mode != MODE_INITIALS { return }
+    if code >= 65 && code <= 90 {
+        if w.init_slot == 0 { w.init_c0 = code }
+        else if w.init_slot == 1 { w.init_c1 = code }
+        else { w.init_c2 = code }
+        if w.init_slot < 2 { w.init_slot = w.init_slot + 1 }
+    } else if code == 1 {
+        cycle_initial(mut w, w.init_slot, -1)
+    } else if code == 2 {
+        cycle_initial(mut w, w.init_slot, 1)
+    } else if code == 3 {
+        if w.init_slot > 0 { w.init_slot = w.init_slot - 1 }
+    } else if code == 4 {
+        if w.init_slot < 2 { w.init_slot = w.init_slot + 1 }
+    } else if code == 5 {
+        submit_initials(mut w)
+    }
+}
+
+pub fn update_run(mut w: World, inp: Input, dt: f32) {
+    let wf = W.to_f32()
+    let hf = H.to_f32()
+    if w.dead != 0 {
+        w.dead_t = w.dead_t + dt
+    } else {
+        w.run_time = w.run_time + dt
+        let rate = std.f32.min(10.5, 1.75 + w.run_time * 0.11)
+        w.spawn_acc = w.spawn_acc + rate * dt
+        while w.spawn_acc >= 1.0 {
+            w.spawn_acc = w.spawn_acc - 1.0
+            spawn_drop(mut w)
+        }
+        let dx_i: i32 = (if (inp.bits & 2) != 0 { 1i32 } else { 0i32 }) - (if (inp.bits & 1) != 0 { 1i32 } else { 0i32 })
+        let dy_i: i32 = (if (inp.bits & 8) != 0 { 1i32 } else { 0i32 }) - (if (inp.bits & 4) != 0 { 1i32 } else { 0i32 })
+        let touch_active = (inp.bits & 128) != 0
+        if (inp.bits & 32) != 0 {
+            w.has_target = 1
+            w.target_x = std.f32.clamp(inp.x, 4.0, wf - 4.0)
+            w.target_y = std.f32.clamp(inp.y, 12.0, hf - 4.0)
+        }
+        let wx: f32 = 0.0
+        let wy: f32 = 0.0
+        if dx_i != 0 || dy_i != 0 {
+            let dxf = dx_i.to_f32()
+            let dyf = dy_i.to_f32()
+            let l = std.f32.hypot(dxf, dyf)
+            wx = dxf / l * MAX_SPEED
+            wy = dyf / l * MAX_SPEED
+            w.has_target = 0
+        } else if !touch_active && w.tilt_on != 0 && w.tilt_active != 0 {
+            wx = w.tilt_x * MAX_SPEED
+            wy = w.tilt_y * MAX_SPEED
+            w.has_target = 0
+        } else if w.has_target != 0 {
+            let tx = (w.target_x - w.fish.x) * 7.0
+            let ty = (w.target_y - w.fish.y) * 7.0
+            let l = std.f32.hypot(tx, ty)
+            if l > MAX_SPEED {
+                wx = tx * MAX_SPEED / l
+                wy = ty * MAX_SPEED / l
+            } else {
+                wx = tx
+                wy = ty
+            }
+        }
+        let k = std.f32.min(1.0, dt * 9.0)
+        w.fish.vx = w.fish.vx + (wx - w.fish.vx) * k
+        w.fish.vy = w.fish.vy + (wy - w.fish.vy) * k
+        w.fish.x = std.f32.clamp(w.fish.x + w.fish.vx * dt, 4.0, wf - 4.0)
+        w.fish.y = std.f32.clamp(w.fish.y + w.fish.vy * dt, 12.0, hf - 4.0)
+        let sp = std.f32.hypot(w.fish.vx, w.fish.vy)
+        if sp > 4.0 {
+            let target_ang = std.f32.atan2(w.fish.vy, w.fish.vx)
+            let da = std.f32.rem_euclid(target_ang - w.fish.ang + std.f32.PI, std.f32.TAU) - std.f32.PI
+            w.fish.ang = w.fish.ang + da * std.f32.min(1.0, dt * 10.0)
+        }
+        if sp > 25.0 { w.wake_acc = w.wake_acc + dt }
+        if w.wake_acc > 0.2 {
+            w.wake_acc = 0.0
+            let wx0 = w.fish.x - std.f32.cos(w.fish.ang) * 4.0
+            let wy0 = w.fish.y - std.f32.sin(w.fish.ang) * 4.0
+            add_wake(mut w, wx0, wy0)
+        }
+    }
+
+    update_enemies(mut w, dt)
+
+    for i in 0..MAX_DROPS {
+        if w.drops[i].active != 0 {
+            w.drops[i].t = w.drops[i].t + dt
+            if w.drops[i].t >= w.drops[i].warn {
+                let d = w.drops[i]
+                w.drops[i].active = 0
+                let hit = splash_impact(mut w, d.x, d.y, d.big, d.seed, w.dead != 0)
+                if hit && w.dead == 0 { die(mut w) }
+            }
+        }
+    }
+    for i in 0..MAX_SPLASHES {
+        if w.splashes[i].active != 0 {
+            w.splashes[i].age = w.splashes[i].age + dt
+            if w.splashes[i].age >= 1.2 { w.splashes[i].active = 0 }
+        }
+    }
+    for i in 0..MAX_WAKES {
+        if w.wakes[i].active != 0 {
+            w.wakes[i].age = w.wakes[i].age + dt
+            if w.wakes[i].age >= 0.6 { w.wakes[i].active = 0 }
+        }
+    }
+}
+
+pub fn step(mut w: World, inp: Input) {
+    if w.magic != 0x52504c31u32 { w = fresh() }
+    w.sfx_count = 0
+    let dt = std.f32.clamp(inp.dt, 0.0, 0.05)
+    w.clock_t = w.clock_t + dt
+    w.mode_t = w.mode_t + dt
+
+    if (inp.bits & 16) != 0 { handle_press(mut w, inp.x, inp.y) }
+
+    if w.mode == MODE_TITLE {
+        w.intro_t = w.intro_t + dt
+    } else if w.mode == MODE_ZOOM {
+        w.intro_t = w.intro_t + dt
+        intro_sounds(mut w, std.f32.rem_euclid(w.intro_t, LOOP_DUR))
+        if w.mode_t >= ZOOM_DUR {
+            new_run(mut w)
+            go_mode(mut w, MODE_PLAY)
+        }
+    } else if w.mode == MODE_PLAY {
+        update_run(mut w, inp, dt)
+        if w.dead != 0 && w.dead_t > 1.8 {
+            w.last_ms = std.f32.floor(w.run_time * 1000.0).to_u32()
+            w.last_rank = 0
+            if qualifies(w, w.last_ms) && w.has_token != 0 {
+                w.init_slot = 0
+                go_mode(mut w, MODE_INITIALS)
+            } else {
+                w.load_board_id = w.load_board_id + 1
+                go_mode(mut w, MODE_BOARD)
+            }
+        }
+    } else {
+        w.amb_t = w.amb_t + dt
+        if w.amb_t > 0.8 {
+            w.amb_t = 0.0
+            let ax = rng_range(mut w, 8.0, W.to_f32() - 8.0)
+            let ay = rng_range(mut w, 20.0, H.to_f32() - 8.0)
+            let abig: u32 = if rng_01(mut w) < 0.2 { 1 } else { 0 }
+            let aseed = rng_next_u32(mut w) % 1000000u32
+            add_splash(mut w, ax, ay, abig, aseed)
+        }
+        for i in 0..MAX_SPLASHES {
+            if w.splashes[i].active != 0 {
+                w.splashes[i].age = w.splashes[i].age + dt
+                if w.splashes[i].age >= 1.2 { w.splashes[i].active = 0 }
+            }
+        }
+    }
+}

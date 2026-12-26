@@ -1,0 +1,188 @@
+namespace game
+
+test "fresh world starts in title on intro grid" {
+    let w = fresh()
+    assert w.mode == MODE_TITLE
+    assert grid_width_of(w) == INTRO_W
+    assert grid_height_of(w) == INTRO_H
+    assert w.run_id == 0
+}
+
+test "tap on title zooms and dives into pond run" {
+    let w = fresh()
+    step(mut w, Input { dt: 0.016, bits: 16, x: 67.0, y: 90.0 })
+    assert w.mode == MODE_ZOOM
+    assert grid_width_of(w) == INTRO_W
+
+    for i in 0..40u32 {
+        step(mut w, Input { dt: 0.05, bits: 0, x: 0.0, y: 0.0 })
+    }
+    assert w.mode == MODE_PLAY
+    assert w.run_id == 1
+    assert grid_width_of(w) == W
+    assert grid_height_of(w) == H
+}
+
+test "fish steers with keys, pointer target, and tilt" {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    let x0 = w.fish.x
+
+    // Right key (bit 1 = 2)
+    for i in 0..10u32 {
+        step(mut w, Input { dt: 0.02, bits: 2, x: 0.0, y: 0.0 })
+    }
+    assert w.fish.x > x0 + 5.0
+
+    // Pointer target (bit 5 = 32) toward top-left
+    let x1 = w.fish.x
+    let y1 = w.fish.y
+    for i in 0..25u32 {
+        step(mut w, Input { dt: 0.02, bits: 32, x: 20.0, y: 30.0 })
+    }
+    assert w.fish.x < x1 - 5.0
+    assert w.fish.y < y1 - 5.0
+
+    // Tilt vector steers when touch is not active
+    w.tilt_on = 1
+    w.tilt_active = 1
+    w.tilt_x = 1.0
+    w.tilt_y = 0.0
+    let x2 = w.fish.x
+    for i in 0..15u32 {
+        step(mut w, Input { dt: 0.02, bits: 0, x: 0.0, y: 0.0 })
+    }
+    assert w.fish.x > x2 + 5.0
+}
+
+test "raindrop impact kills fish and transitions to board or initials" {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = 5.0
+    w.board_len = 0
+    w.has_token = 1
+    w.drops[0] = Drop { active: 1, x: w.fish.x, y: w.fish.y, t: 0.99, warn: 1.0, big: 0, seed: 42 }
+
+    step(mut w, Input { dt: 0.02, bits: 0, x: 0.0, y: 0.0 })
+    assert w.dead == 1
+    assert w.sfx_count >= 2
+
+    // Wait > 1.8s dead timer -> qualifying score with token opens initials
+    for i in 0..45u32 {
+        step(mut w, Input { dt: 0.05, bits: 0, x: 0.0, y: 0.0 })
+    }
+    assert w.mode == MODE_INITIALS
+    assert w.last_ms >= 5000
+}
+
+test "near miss raindrop nudges fish without killing" {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    let hit = splash_impact(mut w, w.fish.x + 10.0, w.fish.y, 0, 11, false)
+    assert !hit
+    assert w.fish.vx < -10.0
+}
+
+test "drop kills hunter enemy and two colliding enemies kill each other" {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = 20.0
+    spawn_enemy_kind(mut w, KIND_HUNTER)
+    w.enemies[0].age = 1.0
+    w.enemies[0].x = 40.0
+    w.enemies[0].y = 40.0
+
+    drop_hits_enemies(mut w, 40.0, 40.0, 0)
+    assert w.enemies[0].dead == 1
+
+    // Enemy vs enemy collision
+    w.enemies[0] = empty_enemy()
+    spawn_enemy_kind(mut w, KIND_HUNTER)
+    spawn_enemy_kind(mut w, KIND_PUFFER)
+    w.enemies[0].age = 1.0
+    w.enemies[1].age = 1.0
+    w.enemies[0].x = 50.0
+    w.enemies[0].y = 50.0
+    w.enemies[1].x = 51.0
+    w.enemies[1].y = 50.0
+    update_enemies(mut w, 0.016)
+    assert w.enemies[0].dead == 1
+    assert w.enemies[1].dead == 1
+}
+
+test "school loses one fish at a time and eel builds body segments" {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = 30.0
+
+    spawn_enemy_kind(mut w, KIND_SCHOOL)
+    w.enemies[0].age = 1.0
+    let base = w.enemies[0].slot.to_u64() * SCHOOL_SIZE
+    w.school_fish[base].x = 30.0
+    w.school_fish[base].y = 30.0
+    for i in 1..SCHOOL_SIZE {
+        w.school_fish[base + i].x = 120.0
+        w.school_fish[base + i].y = 120.0
+    }
+    drop_hits_enemies(mut w, 30.0, 30.0, 0)
+    assert w.school_fish[base].dead == 1
+    assert w.enemies[0].dead == 0
+
+    spawn_enemy_kind(mut w, KIND_EEL)
+    w.enemies[1].age = 1.0
+    for i in 0..40u32 {
+        update_enemies(mut w, 0.03)
+    }
+    assert w.eel_segs_len >= 5
+}
+
+test "initials keyboard and tap controls cycle letters and submit" {
+    let w = fresh()
+    go_mode(mut w, MODE_INITIALS)
+    handle_key(mut w, 68)
+    handle_key(mut w, 73)
+    handle_key(mut w, 79)
+    assert w.init_c0 == 68
+    assert w.init_c1 == 73
+    assert w.init_c2 == 79
+    handle_key(mut w, 5)
+    assert w.submit_id == 1
+    assert w.sending == 1
+    handle_key(mut w, 7)
+    assert w.mode == MODE_BOARD
+    assert w.sending == 0
+}
+
+test "mute corner toggles mute on title and board" {
+    let w = fresh()
+    assert w.muted == 0
+    step(mut w, Input { dt: 0.016, bits: 16, x: 128.0, y: 6.0 })
+    assert w.muted == 1
+    assert w.mode == MODE_TITLE
+}
+
+test "intro raymarch hits figure and misses sky" {
+    assert figure_lit(66.5, 113.5, 0.0) >= 0.0
+    assert figure_lit(10.5, 20.5, 0.0) < 0.0
+}
+
+test "bayer dither and time formatting produce valid output" {
+    for y in 0..4i32 {
+        for x in 0..4i32 {
+            let v = bayer(x, y)
+            assert v > 0.0 && v < 1.0
+        }
+    }
+    let buf: [u8; 24] = [32u8; 24]
+    let len = push_fmt_ms(mut buf, 0, 12340)
+    assert len == 4
+    assert buf[0] == 49u8
+    assert buf[1] == 50u8
+    assert buf[2] == 46u8
+    assert buf[3] == 51u8
+}

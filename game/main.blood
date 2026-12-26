@@ -1,0 +1,151 @@
+namespace game
+
+pub fn main() -> u8 { 0 }
+
+@export("width")
+pub fn width() -> u32 { W }
+
+@export("height")
+pub fn height() -> u32 { H }
+
+@export("state_bytes")
+pub fn state_bytes() -> u32 { std.mem.size_of<World>().to_u32() }
+
+@export("grid_w")
+pub fn grid_w(state_addr: u32) -> u32 {
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = p.read()
+        if w.magic != 0x52504c31u32 { INTRO_W } else { grid_width_of(w) }
+    }
+}
+
+@export("grid_h")
+pub fn grid_h(state_addr: u32) -> u32 {
+    provide { std.Unsafe } {
+        let p = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = p.read()
+        if w.magic != 0x52504c31u32 { INTRO_H } else { grid_height_of(w) }
+    }
+}
+
+@export("tick")
+pub fn tick(state_addr: u32, pix_addr: u32, dt_ms: u32, bits: u32, x: u32, y: u32) -> u32 {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let pix = std.ffi.MutPtr.from_raw<u8>(pix_addr.to_u64())
+        let w = st.read()
+        step(mut w, Input { dt: dt_ms.to_f32() / 1000.0, bits: bits, x: x.to_f32(), y: y.to_f32() })
+        paint(w, pix)
+        let mode = w.mode
+        st.write(move w)
+        mode
+    }
+}
+
+@export("read_info")
+pub fn read_info(state_addr: u32, idx: u32) -> u32 {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { return 0 }
+        match idx {
+            0 => w.mode
+            1 => w.run_id
+            2 => w.submit_id
+            3 => w.last_ms
+            4 => w.muted
+            5 => w.tilt_on
+            6 => w.init_c0 | (w.init_c1 << 8) | (w.init_c2 << 16)
+            7 => w.sfx_count
+            8 => w.load_board_id
+            9 => std.f32.floor(w.fish.x).to_u32()
+            10 => std.f32.floor(w.fish.y).to_u32()
+            _ => 0
+        }
+    }
+}
+
+@export("read_sfx")
+pub fn read_sfx(state_addr: u32, idx: u32, field: u32) -> f32 {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if idx >= w.sfx_count || idx >= 16 { return 0.0 }
+        let s = w.sfx[idx.to_u64()]
+        match field {
+            0 => s.kind.to_f32()
+            1 => s.f0
+            2 => s.amp
+            3 => s.decay
+            4 => s.pan
+            5 => s.delay
+            _ => 0.0
+        }
+    }
+}
+
+@export("set_env")
+pub fn set_env(state_addr: u32, muted: u32, is_touch: u32, tilt_on: u32, has_token: u32, init_packed: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { w = fresh() }
+        w.muted = muted
+        w.is_touch = is_touch
+        w.tilt_on = tilt_on
+        w.has_token = has_token
+        let c0 = init_packed & 255
+        let c1 = (init_packed >> 8) & 255
+        let c2 = (init_packed >> 16) & 255
+        if c0 >= 65 && c0 <= 90 { w.init_c0 = c0 }
+        if c1 >= 65 && c1 <= 90 { w.init_c1 = c1 }
+        if c2 >= 65 && c2 <= 90 { w.init_c2 = c2 }
+        st.write(move w)
+    }
+}
+
+@export("set_tilt")
+pub fn set_tilt(state_addr: u32, active: u32, tx: f32, ty: f32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { w = fresh() }
+        w.tilt_active = active
+        w.tilt_x = tx
+        w.tilt_y = ty
+        st.write(move w)
+    }
+}
+
+@export("set_board")
+pub fn set_board(state_addr: u32, idx: u32, packed: u32, ms: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { w = fresh() }
+        if idx == 100 {
+            w.board_len = ms
+            w.last_rank = packed
+        } else if idx < 10 {
+            w.board[idx.to_u64()] = BoardRow {
+                c0: packed & 255,
+                c1: (packed >> 8) & 255,
+                c2: (packed >> 16) & 255,
+                ms: ms,
+            }
+        }
+        st.write(move w)
+    }
+}
+
+@export("send_key")
+pub fn send_key(state_addr: u32, code: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { w = fresh() }
+        handle_key(mut w, code)
+        st.write(move w)
+    }
+}
