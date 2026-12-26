@@ -2,6 +2,7 @@
   "name": "rain-pool-game",
   "main": "src/worker.js",
   "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "rainpool.ddmo.dev", "custom_domain": true }],
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "kv_namespaces": [{ "binding": "SCORES", "id": "cf674c3ef62e43689ed41c7081c4abb2" }]
 }
