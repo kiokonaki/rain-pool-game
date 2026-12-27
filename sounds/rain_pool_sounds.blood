@@ -58,7 +58,8 @@ priv fn glass(mut tr: audio.sfx.Track, at: f64, f: f64, ms: f64, bright: f64, g:
 }
 
 /// One raindrop: a tap with two partials that do not agree, so it is glass and not a note. The pitch
-/// never slides: thirty sliding drops in a row sound like cartoon bubbles.
+/// never slides: thirty sliding drops in a row sound like cartoon bubbles. Shorter beads with noise on
+/// top were tried too, and in thick rain they are popcorn.
 priv fn bead(mut tr: audio.sfx.Track, f: f64, tau: f64, g: f64) {
     bubble(mut tr, 0.0, f, 0.0, tau, g)
     bubble(mut tr, 0.0, f * u(mut tr, 1.55, 1.68), 0.0, tau * 0.6, g * 0.2)
