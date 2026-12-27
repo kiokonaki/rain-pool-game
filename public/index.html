@@ -36,14 +36,11 @@ const SB = e.state_bytes() >>> 0;
 const st = e.blood_alloc(SB, 16) >>> 0;
 const px = e.blood_alloc(MAX_W * MAX_H * 4, 16) >>> 0;
 
-let W = 135, H = 180, img = null;
-function setGrid(w, h) {
-  if (img && W === w && H === h) return;
-  W = w; H = h;
-  cv.width = w; cv.height = h;
-  img = ctx.createImageData(w, h);
-}
-setGrid(135, 180);
+const BW = e.big_w() >>> 0, BH = e.big_h() >>> 0;
+const big = e.blood_alloc(BW * BH * 4, 16) >>> 0;
+cv.width = BW; cv.height = BH;
+const img = ctx.createImageData(BW, BH);
+let W = 135, H = 180; // the game grid, for pointer positions
 
 // ---------- sound: bubbles and wet glass ----------
 let ac = null, master = null, muted = localStorage.getItem("rp-muted") === "1";
@@ -139,8 +136,9 @@ function packChars(s) {
 function unpackChars(p) {
   return String.fromCharCode(p & 255, (p >> 8) & 255, (p >> 16) & 255);
 }
+const calm = matchMedia("(prefers-reduced-motion: reduce)"); // no white flashes
 function syncEnv() {
-  e.set_env(st, muted ? 1 : 0, isTouch ? 1 : 0, tiltOn ? 1 : 0, token ? 1 : 0, packChars(localStorage.getItem("rp-initials") || "AAA"));
+  e.set_env(st, muted ? 1 : 0, isTouch ? 1 : 0, tiltOn ? 1 : 0, token ? 1 : 0, packChars(localStorage.getItem("rp-initials") || "AAA"), calm.matches ? 1 : 0);
 }
 function pushBoard(rows, rank = 0) {
   if (!Array.isArray(rows)) { e.set_board(st, 100, 0, 255); return; }
@@ -259,9 +257,9 @@ function loop(now) {
 
   e.tick(st, px, dtMs >>> 0, bits >>> 0, Math.max(0, Math.floor(ix)) >>> 0, Math.max(0, Math.floor(iy)) >>> 0);
 
-  const gw = e.grid_w(st) >>> 0, gh = e.grid_h(st) >>> 0;
-  setGrid(gw, gh);
-  img.data.set(new Uint8Array(e.memory.buffer, px, gw * gh * 4));
+  W = e.grid_w(st) >>> 0; H = e.grid_h(st) >>> 0;
+  e.compose(st, px, big);
+  img.data.set(new Uint8Array(e.memory.buffer, big, BW * BH * 4));
   ctx.putImageData(img, 0, 0);
 
   const mNow = e.read_info(st, 4) !== 0;

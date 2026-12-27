@@ -6,6 +6,9 @@ Package {
     ffi: Ffi {
         symbols: [
             "tick",
+            "compose",
+            "big_w",
+            "big_h",
             "width",
             "height",
             "state_bytes",

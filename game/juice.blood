@@ -1,0 +1,275 @@
+namespace game
+
+// Game feel. Nothing here moves a hitbox or the score clock.
+
+pub const SLOW_DUR: f32 = 0.5
+pub const SLOW_REST: f32 = 6.0
+pub const FREEZE_DUR: f32 = 0.24
+pub const FLASH_DUR: f32 = 0.14
+pub const GLOW_DUR: f32 = 1.5
+pub const NUMBER_DUR: f32 = 2.5
+
+/// How fast the pond runs: a near miss drops it to a fifth, then lets it go gently.
+pub fn pond_speed(w: World) -> f32 {
+    if w.slow_t <= 0.0 { return 1.0 }
+    0.2 + 0.8 * std.f32.clamp(1.0 - w.slow_t / 0.15, 0.0, 1.0)
+}
+
+pub fn near_miss(mut w: World) {
+    if w.slow_rest > 0.0 { return }
+    w.slow_t = SLOW_DUR
+    w.slow_rest = SLOW_REST
+    push_sfx(mut w, SFX_STAR, 2.5, 0.0)
+}
+
+/// Seconds since the last lightning (15 s, then every 30 s), or a big number before the first.
+pub fn since_flash(w: World) -> f32 {
+    if w.run_time < 15.0 { return 99.0 }
+    std.f32.rem_euclid(w.run_time - 15.0, 30.0)
+}
+
+/// Seconds since the clock last passed a full ten.
+pub fn since_ten(w: World) -> f32 {
+    if w.run_time < 10.0 { return 99.0 }
+    std.f32.rem_euclid(w.run_time, 10.0)
+}
+
+/// Runs on real time: the score clock never slows with the pond.
+pub fn tick_clock(mut w: World, real: f32) {
+    let flash = since_flash(w)
+    let ten = since_ten(w)
+    w.run_time = w.run_time + real
+    w.slow_t = std.f32.max(0.0, w.slow_t - real)
+    w.slow_rest = std.f32.max(0.0, w.slow_rest - real)
+    if since_flash(w) < flash { push_sfx(mut w, SFX_EEL, 1.3, 0.0) }
+    if since_ten(w) < ten { push_sfx(mut w, SFX_STAR, 2.5, 0.0) }
+}
+
+/// The body is a spring: it stretches with speed and overshoots into a squash when it stops.
+pub fn tick_jelly(mut w: World, sp: f32, dt: f32) {
+    let want = 1.0 + 0.55 * std.f32.min(1.0, sp / MAX_SPEED)
+    w.jelly_v = w.jelly_v + ((want - w.jelly) * 420.0 - w.jelly_v * 12.0) * dt
+    w.jelly = std.f32.clamp(w.jelly + w.jelly_v * dt, 0.6, 1.9)
+    if sp < 25.0 { w.kick = 1 }
+    if sp > 50.0 && w.kick != 0 {
+        w.kick = 0
+        for i in 0..4i32 {
+            let a = w.fish.ang + std.f32.PI + rng_range(mut w, -0.8, 0.8)
+            let r = 5.0 + 3.0 * i.to_f32()
+            let x = w.fish.x + std.f32.cos(a) * r
+            let y = w.fish.y + std.f32.sin(a) * r
+            add_wake(mut w, x, y)
+        }
+    }
+}
+
+/// Where the ripples push a point on the water.
+pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
+    let ox: f32 = x
+    let oy: f32 = y
+    for i in 0..MAX_SPLASHES {
+        let s = w.splashes[i]
+        if s.active == 0 { continue }
+        let dx = x - s.x
+        let dy = y - s.y
+        let front = 34.0 * s.age
+        let reach = front + 14.0
+        let d2 = dx * dx + dy * dy
+        if d2 > reach * reach { continue }
+        let d = std.f32.max(0.5, std.f32.sqrt(d2))
+        let q = (d - front) / 7.0
+        if q < -2.0 { continue }
+        let k = (if s.big != 0 { 5.5 } else { 3.2 }) * std.f32.exp(-q * q) * (1.0 - s.age / 1.2)
+        ox = ox + dx / d * k
+        oy = oy + dy / d * k
+    }
+    Pt { x: ox, y: oy }
+}
+
+/// One pixel of an enemy. Dead ones flash whole, then come apart and float up.
+pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, dead: u32, dead_t: f32, x: f32, y: f32, a: f32) needs { std.Unsafe } {
+    if dead == 0 { plot_a(p, gw, gh, x, y, a); return }
+    if dead_t < 0.1 { plot_px(p, gw, gh, x, y); return }
+    let ix = std.f32.floor(x).to_i32()
+    let iy = std.f32.floor(y).to_i32()
+    let h = hash_u32(ix * 97 + iy * 13)
+    let h2 = hash_u32(ix * 31 + iy * 71)
+    let q = dead_t - 0.1
+    let life = 0.6 + 0.5 * h
+    if q > life { return }
+    let ang = std.f32.atan2(y - cy, x - cx) + h - 0.5
+    let far = (8.0 + 22.0 * h2) * (1.0 - std.f32.exp(-q * 4.0))
+    let px = x + std.f32.cos(ang) * far + std.f32.sin(q * 6.0 + h * 9.0) * 1.5 * q
+    let py = y + std.f32.sin(ang) * far - 14.0 * q * q * h
+    if h > 0.75 && q > 0.25 {
+        plot_px(p, gw, gh, px - 1.0, py)
+        plot_px(p, gw, gh, px + 1.0, py)
+        plot_px(p, gw, gh, px, py - 1.0)
+        plot_px(p, gw, gh, px, py + 1.0)
+    } else if 1.6 - 1.5 * q / life > bayer(std.f32.floor(px).to_i32(), std.f32.floor(py).to_i32()) {
+        plot_px(p, gw, gh, px, py)
+    }
+}
+
+/// Beads of water thrown up by a big drop; each lands with its own ripple.
+pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.Unsafe } {
+    for i in 0..13i32 {
+        let h = hash_u32(s.seed.to_i32() + i * 17)
+        let fly = 0.45 + 0.3 * h
+        let a = i.to_f32() / 13.0 * std.f32.TAU + h * 0.3
+        let u = std.f32.min(1.0, s.age / fly)
+        let r = (17.0 + 15.0 * h) * u
+        let x = s.x + std.f32.cos(a) * r
+        let y = s.y + std.f32.sin(a) * r
+        if u < 1.0 {
+            let z = 4.0 * u * (1.0 - u) * (9.0 + 7.0 * h)
+            let size: i32 = if z > 8.0 { 3 } else if z > 3.0 { 2 } else { 1 }
+            for dy in 0..size {
+                for dx in 0..size { plot_px(p, gw, gh, x + dx.to_f32() - 1.0, y - z + dy.to_f32()) }
+            }
+        } else {
+            let q = (s.age - fly) / 0.42
+            if q < 1.0 { ring_px(p, gw, gh, x, y, 1.0 + 5.0 * ease_out(q), 1.2 * (1.0 - q), 0.1, i, false) }
+        }
+    }
+}
+
+/// The full tens, as big as the pond, rising from the deep and broken up by ripples.
+pub fn draw_number(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    let d = since_ten(w)
+    if d >= NUMBER_DUR || w.dead != 0 { return }
+    let alpha = 0.3 * std.f32.min(1.0, d * 3.0) * std.f32.clamp((NUMBER_DUR - d) * 1.4, 0.0, 1.0)
+    let n = (std.f32.floor(w.run_time / 10.0).to_u32() * 10) % 1000
+    let digits: i32 = if n >= 100 { 3 } else { 2 }
+    let k: f32 = if digits == 3 { 13.0 } else { 18.0 }
+    let x0 = (W.to_f32() - (digits * 4 - 1).to_f32() * k) * 0.5
+    let y0 = (H.to_f32() - 5.0 * k) * 0.5 + (1.0 - ease_out(d * 1.6)) * 20.0
+    let ds: [u32; 3] = if digits == 3 { [n / 100, (n / 10) % 10, 0] } else { [n / 10, 0, 0] }
+    for y in 60..185i32 {
+        for x in 0..W.to_i32() {
+            if alpha <= bayer(x, y) { continue }
+            let fx = x.to_f32()
+            let fy = y.to_f32()
+            let to = ripple_push(w, fx, fy)
+            let c = std.f32.floor((fx - (to.x - fx) * 2.2 - x0) / k).to_i32()
+            let r = std.f32.floor((fy - (to.y - fy) * 2.2 - y0) / k).to_i32()
+            if c < 0 || r < 0 || r > 4 || c >= digits * 4 || (c & 3) == 3 { continue }
+            let g = glyph_bits((48 + ds[(c / 4).to_u64()]).to_u8())
+            if ((g >> (14 - (r * 3 + (c & 3))).to_u32()) & 1) != 0 { plot_px(p, gw, gh, fx, fy) }
+        }
+    }
+}
+
+/// Something huge, under the pond. It passes another way each time.
+fn in_beast(w: World, x: f32, y: f32) -> bool {
+    let d = since_flash(w)
+    let odd = (std.f32.floor(w.run_time / 30.0 + 0.5).to_i32() & 1) == 0
+    let sx: f32 = if odd { W.to_f32() - x } else { x }
+    let dx = sx - (82.0 + d * 16.0)
+    let dy = y - (118.0 - d * 8.0)
+    let u = (dx * 0.9004 - dy * 0.435) * 0.5
+    if u < -43.0 || u > 34.0 { return false }
+    let v = ((dx * 0.435 + dy * 0.9004) * 0.5 - 3.0 * std.f32.sin(u * 0.07 + d * 2.0)).abs()
+    if v > 26.0 { return false }
+    if u > -30.0 {
+        let e = (u - 4.0) / (if u > 4.0 { 30.0 } else { 34.0 })
+        if v < 12.5 * std.f32.sqrt(std.f32.max(0.0, 1.0 - e * e)) { return true }
+    }
+    if u > 2.0 && u < 14.0 && v > 8.0 && v < 12.0 + (14.0 - u) * 0.9 && u < 14.0 - (v - 11.0) * 0.7 { return true }
+    u < -26.0 && v < (-24.0 - u) * 0.95 && v > (-35.0 - u) * 1.3
+}
+
+pub fn glowing(w: World) -> bool { since_flash(w) < GLOW_DUR && w.dead == 0 }
+
+/// The light left in the water after a flash, with the beast cut out of it.
+pub fn draw_glow(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    let d = since_flash(w)
+    if !glowing(w) || (d < FLASH_DUR && w.calm == 0) { return }
+    let left = 1.0 - d / GLOW_DUR
+    let a = 0.55 * left * std.f32.sqrt(left)
+    for y in 0..H.to_i32() {
+        for x in 0..W.to_i32() {
+            if a > bayer(x, y) && !in_beast(w, x.to_f32(), y.to_f32()) { plot_px(p, gw, gh, x.to_f32(), y.to_f32()) }
+        }
+    }
+}
+
+fn clear_disc(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32) needs { std.Unsafe } {
+    let n = std.f32.ceil(r).to_i32()
+    let x = std.f32.floor(cx).to_i32()
+    let y = std.f32.floor(cy).to_i32()
+    for dy in -n..=n {
+        for dx in -n..=n {
+            if (dx * dx + dy * dy).to_f32() <= r * r { clear_px(p, gw, gh, x + dx, y + dy) }
+        }
+    }
+}
+
+/// Dark water around everything that matters, so the number and the glow never hide a threat.
+pub fn clear_around(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    if since_ten(w) >= NUMBER_DUR && !glowing(w) { return }
+    for i in 0..MAX_DROPS {
+        let d = w.drops[i]
+        if d.active != 0 { clear_disc(p, gw, gh, d.x, d.y, (if d.big != 0 { 9.0 } else { 6.5 }) + (if d.big != 0 { 14.0 } else { 10.0 }) * (1.0 - d.t / d.warn)) }
+    }
+    for i in 0..MAX_ENEMIES {
+        let e = w.enemies[i]
+        if e.active == 0 || e.dead != 0 { continue }
+        if e.kind == KIND_EEL {
+            for j in 0..w.eel_segs_len.to_u64() { clear_disc(p, gw, gh, w.eel_segs[j].x, w.eel_segs[j].y, 5.0) }
+        } else if e.kind == KIND_SCHOOL {
+            for j in 0..SCHOOL_SIZE {
+                let m = w.school_fish[e.slot.to_u64() * SCHOOL_SIZE + j]
+                if m.dead == 0 { clear_disc(p, gw, gh, m.x, m.y, 5.0) }
+            }
+        } else { clear_disc(p, gw, gh, e.x, e.y, 11.0 + 5.0 * e.puff) }
+    }
+    clear_disc(p, gw, gh, w.fish.x, w.fish.y, 10.0)
+}
+
+/// Lightning: the pond turns white and everything on it black, except over the beast.
+pub fn draw_flash(p: std.ffi.MutPtr<u8>, gw: u64, w: World) needs { std.Unsafe } {
+    if w.calm != 0 || w.dead != 0 || since_flash(w) >= FLASH_DUR { return }
+    for y in 0..H.to_i32() {
+        for x in 0..W.to_i32() {
+            if in_beast(w, x.to_f32(), y.to_f32()) { continue }
+            let o = (y.to_u64() * gw + x.to_u64()) * 4
+            p.write_at(o, if p.read_at(o) == 0 { 1u8 } else { 0u8 })
+        }
+    }
+}
+
+/// The frozen frame of a hit: rays out of the fish, black on white (calm keeps it dark).
+pub fn draw_freeze(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    for i in 0..18i32 {
+        let a = i.to_f32() / 18.0 * std.f32.TAU
+        let r = 15.0 + (i % 3).to_f32() * 4.0
+        while r < 260.0 {
+            if hash_u32(i * 31 + (r / 5.0).to_i32()) > 0.3 { plot_px(p, gw, gh, w.fish.x + std.f32.cos(a) * r, w.fish.y + std.f32.sin(a) * r) }
+            r = r + 1.0
+        }
+    }
+    if w.calm != 0 { return }
+    for i in 0..(gw * gh) { p.write_at(i * 4, if p.read_at(i * 4) == 0 { 1u8 } else { 0u8 }) }
+}
+
+/// The radius of light left around the fish as it sinks.
+pub fn iris_radius(w: World) -> f32 {
+    let d = w.dead_t
+    let c = 1.0 - ease_out(d / 0.95)
+    let hold: f32 = if d < 1.1 { 11.0 } else { 11.0 * (1.0 - ease_out((d - 1.1) / 0.3)) }
+    270.0 * std.f32.pow(c, 0.8) + hold
+}
+
+pub fn draw_iris(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    let r = iris_radius(w)
+    for y in 0..H.to_i32() {
+        for x in 0..W.to_i32() {
+            let q = std.f32.hypot(x.to_f32() + 0.5 - w.fish.x, y.to_f32() + 0.5 - w.fish.y)
+            if q > r { clear_px(p, gw, gh, x, y) }
+            else if r > 1.0 && (q > r - 2.2 || (q > r - 9.0 && 0.35 * (1.0 - (r - q) / 9.0) > bayer(x, y))) { plot_px(p, gw, gh, x.to_f32(), y.to_f32()) }
+        }
+    }
+    let b = (w.dead_t - 1.0) / 0.8
+    if b > 0.0 && b < 1.0 { ring_px(p, gw, gh, w.fish.x + std.f32.sin(b * 9.0) * 2.0, w.fish.y - b * 40.0, 2.4, 1.1, 0.0, 1, false) }
+}

@@ -17,6 +17,11 @@ pub fn new_run(mut w: World) {
     w.run_time = 0.0
     w.dead = 0
     w.dead_t = 0.0
+    w.slow_t = 0.0
+    w.slow_rest = 0.0
+    w.freeze_t = 0.0
+    w.jelly = 1.0
+    w.jelly_v = 0.0
     w.fish = Fish { x: W.to_f32() * 0.5, y: H.to_f32() * 0.62, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI }
     w.has_target = 0
     w.target_x = w.fish.x
@@ -58,6 +63,8 @@ pub fn add_wake(mut w: World, x: f32, y: f32) {
 pub fn die(mut w: World) {
     if w.dead != 0 { return }
     w.dead = 1
+    w.freeze_t = FREEZE_DUR
+    w.slow_t = 0.0
     let pan = w.fish.x / W.to_f32() - 0.5
     push_sfx(mut w, SFX_SINK, 1.0, pan)
 }
@@ -97,6 +104,7 @@ pub fn splash_impact(mut w: World, x: f32, y: f32, big: u32, seed: u32, harmless
     let d = std.f32.hypot(w.fish.x - x, w.fish.y - y)
     let hit_r = if big != 0 { 6.0 } else { 3.5 }
     if d < hit_r + FISH_R { return true }
+    if d < hit_r + FISH_R + 4.0 && w.dead == 0 { near_miss(mut w) }
     if d < 18.0 {
         let k = (18.0 - d) * 4.0 / std.f32.max(d, 0.5)
         w.fish.vx = w.fish.vx + (w.fish.x - x) * k
@@ -195,13 +203,14 @@ pub fn handle_key(mut w: World, code: u32) {
     }
 }
 
-pub fn update_run(mut w: World, inp: Input, dt: f32) {
+/// dt is pond time, which a near miss slows; real is the time the score counts.
+pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
     let wf = W.to_f32()
     let hf = H.to_f32()
     if w.dead != 0 {
         w.dead_t = w.dead_t + dt
     } else {
-        w.run_time = w.run_time + dt
+        tick_clock(mut w, real)
         let rate = std.f32.min(10.5, 1.75 + w.run_time * 0.11)
         w.spawn_acc = w.spawn_acc + rate * dt
         while w.spawn_acc >= 1.0 {
@@ -252,6 +261,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32) {
             let da = std.f32.rem_euclid(target_ang - w.fish.ang + std.f32.PI, std.f32.TAU) - std.f32.PI
             w.fish.ang = w.fish.ang + da * std.f32.min(1.0, dt * 10.0)
         }
+        tick_jelly(mut w, sp, dt)
         if sp > 25.0 { w.wake_acc = w.wake_acc + dt }
         if w.wake_acc > 0.2 {
             w.wake_acc = 0.0
@@ -307,7 +317,12 @@ pub fn step(mut w: World, inp: Input) {
             go_mode(mut w, MODE_PLAY)
         }
     } else if w.mode == MODE_PLAY {
-        update_run(mut w, inp, dt)
+        if w.freeze_t > 0.0 {
+            w.freeze_t = w.freeze_t - dt
+        } else {
+            let pond_dt = dt * pond_speed(w)
+            update_run(mut w, inp, pond_dt, dt)
+        }
         if w.dead != 0 && w.dead_t > 1.8 {
             w.last_ms = std.f32.floor(w.run_time * 1000.0).to_u32()
             w.last_rank = 0

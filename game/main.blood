@@ -43,6 +43,21 @@ pub fn tick(state_addr: u32, pix_addr: u32, dt_ms: u32, bits: u32, x: u32, y: u3
     }
 }
 
+/// The finished 540x720 screen, from the grid the last tick painted.
+@export("compose")
+pub fn compose(state_addr: u32, pix_addr: u32, big_addr: u32) {
+    provide { std.Unsafe } {
+        let w = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64()).read()
+        compose_screen(w, std.ffi.MutPtr.from_raw<u8>(pix_addr.to_u64()), std.ffi.MutPtr.from_raw<u32>(big_addr.to_u64()))
+    }
+}
+
+@export("big_w")
+pub fn big_w() -> u32 { BIG_W }
+
+@export("big_h")
+pub fn big_h() -> u32 { BIG_H }
+
 @export("read_info")
 pub fn read_info(state_addr: u32, idx: u32) -> u32 {
     provide { std.Unsafe } {
@@ -83,12 +98,13 @@ pub fn read_sfx(state_addr: u32, idx: u32, field: u32) -> f32 {
 }
 
 @export("set_env")
-pub fn set_env(state_addr: u32, muted: u32, is_touch: u32, tilt_on: u32, has_token: u32, init_packed: u32) {
+pub fn set_env(state_addr: u32, muted: u32, is_touch: u32, tilt_on: u32, has_token: u32, init_packed: u32, calm: u32) {
     provide { std.Unsafe } {
         let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
         let w = st.read()
         if w.magic != 0x52504c31u32 { w = fresh() }
         w.muted = muted
+        w.calm = calm
         w.is_touch = is_touch
         w.tilt_on = tilt_on
         w.has_token = has_token

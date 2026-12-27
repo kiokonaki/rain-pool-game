@@ -188,6 +188,13 @@ pub struct World {
     run_time: f32
     dead: u32
     dead_t: f32
+    calm: u32
+    slow_t: f32
+    slow_rest: f32
+    freeze_t: f32
+    jelly: f32
+    jelly_v: f32
+    kick: u32
     fish: Fish
     has_target: u32
     target_x: f32
@@ -329,6 +336,13 @@ pub fn fresh() -> World {
         run_time: 0.0,
         dead: 0,
         dead_t: 0.0,
+        calm: 0,
+        slow_t: 0.0,
+        slow_rest: 0.0,
+        freeze_t: 0.0,
+        jelly: 1.0,
+        jelly_v: 0.0,
+        kick: 1,
         fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI },
         has_target: 0,
         target_x: 90.0,

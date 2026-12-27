@@ -114,7 +114,7 @@ pub fn disc_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32
 }
 
 // 3x5 pixel font bitmask (15 bits, MSB = row 0 col 0, LSB = row 4 col 2)
-fn glyph_bits(ch: u8) -> u32 {
+pub fn glyph_bits(ch: u8) -> u32 {
     match ch {
         48 => 0b111101101101111u32
         49 => 0b010110010010111u32

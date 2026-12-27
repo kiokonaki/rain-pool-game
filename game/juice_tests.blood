@@ -1,0 +1,84 @@
+namespace game
+
+const IDLE: Input = Input { dt: 0.02, bits: 0, x: 0.0, y: 0.0 }
+
+fn playing(at: f32) -> World {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = at
+    w.spawn_acc = -100.0
+    w.enemy_t = 100.0
+    w
+}
+
+fn drop_beside(mut w: World, away: f32) {
+    w.drops[0] = Drop { active: 1, x: w.fish.x + away, y: w.fish.y, t: 0.99, warn: 1.0, big: 0, seed: 42 }
+}
+
+test "a near miss slows the pond but never the score clock" {
+    let w = playing(5.0)
+    drop_beside(mut w, 8.0)
+    step(mut w, IDLE)
+    assert w.dead == 0
+    assert w.slow_t > 0.4
+    w.drops[1] = Drop { active: 1, x: 10.0, y: 20.0, t: 0.0, warn: 1.0, big: 0, seed: 1 }
+    for i in 0..10u32 { step(mut w, IDLE) }
+    assert w.drops[1].t < 0.06
+    assert (w.run_time - 5.22).abs() < 0.001
+    // rests before it can happen again
+    for i in 0..30u32 { step(mut w, IDLE) }
+    assert w.slow_t == 0.0
+    drop_beside(mut w, 8.0)
+    step(mut w, IDLE)
+    assert w.dead == 0 && w.slow_t == 0.0
+}
+
+test "a far drop does not slow anything" {
+    let w = playing(5.0)
+    drop_beside(mut w, 30.0)
+    step(mut w, IDLE)
+    assert w.slow_t == 0.0
+}
+
+test "a hit freezes the pond, then it sinks" {
+    let w = playing(5.0)
+    drop_beside(mut w, 0.0)
+    step(mut w, IDLE)
+    assert w.dead == 1
+    for i in 0..10u32 { step(mut w, IDLE) }
+    assert w.dead_t == 0.0
+    for i in 0..10u32 { step(mut w, IDLE) }
+    assert w.dead_t > 0.0
+    assert w.run_time < 5.03
+}
+
+test "lightning and the big number come on time" {
+    let w = playing(14.99)
+    assert !glowing(w)
+    step(mut w, IDLE)
+    assert glowing(w)
+    assert w.sfx_count == 1 && w.sfx[0].id == SFX_EEL
+    let v = playing(19.99)
+    assert since_ten(v) > NUMBER_DUR
+    step(mut v, IDLE)
+    assert since_ten(v) < 0.1
+}
+
+test "the jelly spring stays bounded and comes to rest" {
+    let w = playing(5.0)
+    for i in 0..200u32 {
+        tick_jelly(mut w, if (i / 10) % 2 == 0 { MAX_SPEED } else { 0.0 }, 0.05)
+        assert w.jelly >= 0.6 && w.jelly <= 1.9
+    }
+    for i in 0..100u32 { tick_jelly(mut w, 0.0, 0.016) }
+    assert (w.jelly - 1.0).abs() < 0.02
+}
+
+test "ripples push the water outward and leave far water alone" {
+    let w = playing(5.0)
+    add_splash(mut w, 90.0, 100.0, 1, 3)
+    w.splashes[0].age = 0.3
+    assert ripple_push(w, 100.0, 100.0).x > 102.0
+    assert ripple_push(w, 170.0, 100.0).x == 170.0
+}
