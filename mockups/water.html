@@ -1,0 +1,107 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rain Pool: 10 waters</title>
+<meta name="claude:search" content="Ten ways to draw the water in Rain Pool, a 1-bit pixel fish game. Every square runs the same live scene, a fish, a hunter and rain, so only the water differs. Buttons pause it, slow it down or show the game's water of today. Black page, white pixels.">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:#eee;font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:1240px;margin:auto;padding:0 16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-top:24px}
+h1{font-size:34px;line-height:1.05;font-weight:600;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;padding:0 16px;background:#000;color:#999;border:1px solid #333;border-radius:6px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#fff;border-color:#fff}button:focus-visible{outline:2px solid #f06b42;outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:36px 24px;padding-block:24px 72px}
+canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border:1px solid #2a2a2a}
+h2{font-size:20px;line-height:1.2;font-weight:600;margin:10px 0 4px}p{margin:0;color:#aaa;max-width:60ch}
+</style></head><body>
+<header><h1>Rain Pool: 10 waters</h1><nav id="n"><button id="old" aria-pressed="false">Show today's water</button><button data-s="0">Pause</button><button data-s=".3">Slow</button><button data-s="1">Normal</button></nav></header><main id="m"></main>
+<script>{
+const TAU=Math.PI*2,W=120,H=120,{sin,cos,floor,hypot,atan2,exp,min,max,abs,PI}=Math;let on=new Uint8Array(W*H);
+// ---- the game's own drawing code ----
+const hash=n=>{let x=Math.imul(n>>>0,0x9e3779b9)^0x85ebca6b;x^=x>>>15;x=Math.imul(x,0x2c1b3c6d);x^=x>>>12;return(x&0xffff)/65535};
+const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5],bayer=(x,y)=>(B[(y&3)*4+(x&3)]+.5)/16;
+const clamp=(v,a,b)=>min(b,max(a,v)),ease=x=>1-(1-clamp(x,0,1))**3,lerp=(a,b,k)=>a+(b-a)*k;
+const plot=(x,y,v=1)=>{x=floor(x);y=floor(y);if(x>=0&&x<W&&y>=0&&y<H)on[y*W+x]=v};
+const dith=(x,y,a)=>{if(a>bayer(floor(x),floor(y)))plot(x,y)};
+function ring(cx,cy,r,al,gaps,seed){const n=max(8,Math.ceil(TAU*r))*2;for(let s=0;s<n;s++){const a=s/n*TAU;if(hash(seed+floor(a*r/4))>=gaps)dith(cx+r*cos(a),cy+r*sin(a),al)}}
+function disc(cx,cy,r,d){for(let y=floor(cy-r);y<=cy+r;y++)for(let x=floor(cx-r);x<=cx+r;x++)if(hypot(x+.5-cx,y+.5-cy)<r)dith(x,y,d)}
+function fish(x,y,ang,t,{al=1,su=1,sv=1,sc=1.15,wig=1,col=1}={}){const c=cos(ang),s=sin(ang),w=sin(t*14)*.9*wig;for(let Y=floor(y-24);Y<=y+24;Y++)for(let X=floor(x-24);X<=x+24;X++){const px=(X+.5-x)/sc,py=(Y+.5-y)/sc,u=(px*c+py*s)/su,v=(-px*s+py*c)/sv,tv=v-w*(-u-2.5)*.35;
+ const body=(u/3.4)**2+(v/1.7)**2<1,tail=u<-2.6&&u>-5.6&&Math.abs(tv)<(-u-2.4)*.75,eye=Math.abs(u-1.6)<.5&&Math.abs(Math.abs(v)-.9)<.5;if(((body&&!eye)||tail)&&al>bayer(X,Y))plot(X,Y,col)}}
+function hunter(x,y,ang,t,{al=1,sc=1.5,solid=0,jaw=0,put=plot}={}){const c=cos(ang),s=sin(ang),w=sin(t*11)*.9;for(let Y=floor(y-13);Y<=y+13;Y++)for(let X=floor(x-13);X<=x+13;X++){const px=(X+.5-x)/sc,py=(Y+.5-y)/sc,u=px*c+py*s,v=-px*s+py*c,r=(u/3.6)**2+(v/1.9)**2,tv=v-w*(-u-2.7)*.35;
+ const tail=u<-2.9&&u>-6&&Math.abs(tv)<(-u-2.6)*.8,eye=Math.abs(u-1.5)<.45&&Math.abs(Math.abs(v)-.9)<.45,mouth=jaw&&u>1.8&&Math.abs(v)<(u-1.8)*.9;if(!mouth&&((r<1&&(solid||r>.5||eye||.22>bayer(X,Y)))||tail)&&al>bayer(X,Y))put(X,Y)}}
+function splash(x,y,a,big,seed){const L=big?1.2:.8;[0,.18].forEach((g,r)=>{const u=(a-g)/(L-g);if(u>0&&u<1)ring(x,y,1+(big?22:13)*ease(u),1.35*(1-u)**1.4,.1+.55*u,seed+r)});if(a<.35)for(let i=0;i<6;i++){const q=i*TAU/6+hash(seed)*TAU,r=(big?9:5.5)*ease(a/.35);plot(x+cos(q)*r,y+sin(q)*r)}}
+/** warning for 1 s, lands at t0, then the splash */
+function drop(x,y,t0,t,big,seed){const u=t-t0+1,R=big?7:4.5;if(u>0&&u<1){disc(x,y,R,.08+.8*u*u);ring(x,y,R+(big?14:10)*(1-u),.3+.9*u,.25,seed)}else if(u>=1)splash(x,y,u-1,big,seed)}
+// ---- one scene for every square: a fish, a hunter behind it, and rain ----
+const N=W*H,C=180; // the water is drawn in cells two thirds of a game pixel wide, 180 across
+const path=t=>[60+41*sin(.9*t),62+36*sin(1.35*t+.6)],chase=t=>[60+38*sin(.9*(t-1.15)),62+30*sin(1.35*(t-1.15)+.5)];
+const rainAt=k=>{const t0=.8+k*1.05;for(let q=0;q<9;q++){const x=10+hash(k*7+q*31)*100,y=10+hash(k*13+q*17+5)*100;if([path,chase].every(f=>{const[a,b]=f(t0);return hypot(a-x,b-y)>24}))return[x,y,t0,k%3===0]}return[12,12,t0,false]};
+let t=0,frame=0,drops=[],trail=[];
+/** a small wave simulation; `wall` 1 lets waves bounce off the edge */
+const pond=(keep,wall)=>({h:new Float32Array(N),v:new Float32Array(N),keep,wall});
+const calm=pond(.982,0),echo=pond(.988,1);
+function hit(x,y,r,k){for(const s of[calm,echo])for(let Y=max(0,floor(y-r*2));Y<=min(H-1,y+r*2);Y++)for(let X=max(0,floor(x-r*2));X<=min(W-1,x+r*2);X++){const q=((X-x)**2+(Y-y)**2)/(r*r);s.v[Y*W+X]+=k*(1-q)*exp(-q)}}
+function run(s){const{h,v}=s;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,a=h[i],e=s.wall?a:0;v[i]=(v[i]+.32*((x?h[i-1]:e)+(x<W-1?h[i+1]:e)+(y?h[i-W]:e)+(y<H-1?h[i+W]:e)-4*a))*s.keep}for(let i=0;i<N;i++)h[i]=(h[i]+v[i])*.998}
+const foam=new Float32Array(C*C),bits=[...Array(330).keys()].map(i=>({x:hash(i*3)*W,y:hash(i*5+1)*H,p:[],life:hash(i*7)*3}));
+const stamp=(x,y,r,k)=>{x*=1.5;y*=1.5;r*=1.5;for(let Y=max(0,floor(y-r));Y<=min(C-1,y+r);Y++)for(let X=max(0,floor(x-r));X<=min(C-1,x+r);X++){const d=hypot(X-x,Y-y)/r;if(d<1)foam[Y*C+X]=max(foam[Y*C+X],k*(1-d*d*.6))}};
+function flow(x,y){let vx=7+4*sin(y*.05+t*.3),vy=5*sin(x*.045+t*.4)+3*cos(y*.07-t*.2);for(const s of trail){if(!s.spin)continue;const dx=x-s.x,dy=y-s.y,d2=dx*dx+dy*dy;if(d2>500)continue;const k=s.spin*26*exp(-d2/70)*(1-(t-s.t)/2.2)/6;vx+=-dy*k;vy+=dx*k}return[vx,vy]}
+function step(){const D=1/60;t+=D;frame++;
+ for(const[i,f]of[path,chase].entries()){const[x,y]=f(t),[a,b]=f(t-D),g=atan2(y-b,x-a);hit(x,y,3.4,-.2);
+  if(frame%5===i*2){const o=(frame/5&1)?1:-1;trail.push({x,y,t,spin:frame%15===i*2?o:0});stamp(x-cos(g)*4,y-sin(g)*4,i?4.5:3.6,1)}}
+ trail=trail.filter(s=>t-s.t<2.2);drops=[];for(let k=max(0,floor((t-3)/1.05));k<(t+1)/1.05+1;k++){const d=rainAt(k);if(t>d[2]-1&&t<d[2]+1.3)drops.push([...d,k]);
+  if(t>=d[2]&&t-D<d[2]){hit(d[0],d[1],d[3]?5:3.2,d[3]?-3:-2.2);stamp(d[0],d[1],d[3]?13:7,.95)}}
+ run(calm);run(echo);for(let i=0;i<foam.length;i++)foam[i]=max(0,foam[i]-D/2.4);
+ for(const[i,b]of bits.entries()){const[vx,vy]=flow(b.x,b.y);b.x+=vx*D;b.y+=vy*D;b.life-=D;if(frame%3===0){b.p.unshift([b.x,b.y]);b.p.length=min(b.p.length,9)}if(b.life<0||b.x<-4||b.x>W+4||b.y<-4||b.y>H+4){b.x=hash(i*3+frame)*W;b.y=hash(i*5+frame*3)*H;b.p=[];b.life=2+hash(i+frame)*2}}}
+function sprites(){on.fill(0);for(const[x,y,t0,big,k]of drops)drop(x,y,t0,t,big,k*9);const[a,b]=chase(t),[c,d]=chase(t-.03),[x,y]=path(t),[p,q]=path(t-.03);hunter(a,b,atan2(b-d,a-c),t);fish(x,y,atan2(y-q,x-p),t)}
+// ---- painting water: only where the game's own pixels leave a gap ----
+const px=new Uint32Array(360*360),free=new Uint8Array(N),room=new Float32Array(N);let level=0;
+function gaps(){for(let y=0;y<H;y++)for(let x=0;x<W;x++){let ok=1;for(let j=max(0,y-1);j<=min(H-1,y+1);j++)for(let i=max(0,x-1);i<=min(W-1,x+1);i++)if(on[j*W+i])ok=0;free[y*W+x]=ok;let q=1;for(const[a,b]of[path(t),chase(t)])q=min(q,clamp((hypot(x-a,y-b)-6)/6,0,1));for(const[a,b,t0,big]of drops)if(t<t0+.1){const R=(big?7:4.5)+(big?14:10)*clamp(t0-t,0,1);q=min(q,clamp((hypot(x-a,y-b)-R)/4,0,1))}room[y*W+x]=q}level=echo.h.reduce((a,b)=>a+b)/N}
+/** a square of s fine pixels at fine position X,Y */
+const sq=(X,Y,s)=>{X=floor(X);Y=floor(Y);if(X<0||Y<0||X+s>360||Y+s>360||!free[floor(Y/3)*W+floor(X/3)]||!free[floor((Y+s-1)/3)*W+floor((X+s-1)/3)])return;for(let j=0;j<s;j++)for(let i=0;i<s;i++)px[(Y+j)*360+X+i]=0xffffffff};
+const cell=(x,y)=>sq(x*2,y*2,2),dot=(x,y)=>sq(x*3,y*3,2);
+const shade=(f,wide)=>{for(let y=0;y<C;y++)for(let x=0;x<C;x++){const i=floor(y/1.5)*W+floor(x/1.5),k=wide?room[i]:1;if(free[i]&&k>.03&&k*f(x/1.5,y/1.5,x,y)>bayer(x,y))cell(x,y)}};
+const at=(s,x,y)=>s.h[clamp(floor(y),0,H-1)*W+clamp(floor(x),0,W-1)];
+const bend=(x,y,k)=>[x+k*(at(calm,x+1,y)-at(calm,x-1,y)),y+k*(at(calm,x,y+1)-at(calm,x,y-1))];
+/** the game's push on its dots: ripples, the bow and the wake */
+function push(x,y){let X=0,Y=0;const add=(a,b,k)=>{const d=hypot(x-a,y-b)||1;X+=(x-a)/d*k;Y+=(y-b)/d*k};
+ for(const[a,b,t0,big]of drops){const q=t-t0;if(q>0&&q<1.2)add(a,b,(big?5.5:3.2)*exp(-(((hypot(x-a,y-b)-34*q)/7)**2))*(1-q/1.2))}
+ for(const s of trail){const q=t-s.t,r=3+17*q;if(q>1.3||abs(x-s.x)>r+9||abs(y-s.y)>r+9)continue;add(s.x,s.y,2.4*exp(-(((hypot(x-s.x,y-s.y)-r)/4.5)**2))*(1-q/1.3))}
+ for(const f of[path,chase]){const[a,b]=f(t);add(a,b,5*exp(-((x-a)**2+(y-b)**2)/150))}
+ const l=hypot(X,Y),k=l>7?7/l:1;return[x+X*k,y+Y*k]}
+const rows=f=>{for(let r=-1;r<16;r++)for(let c=-2;c<32;c++)if(hash(c*91+r*577)>=.2){const x=c*4+(r&1)*2;f(...push(x,r*8+1.6*sin(x*.07+t*1.3+r*1.7)),c,r,x)}};
+const today=()=>rows((x,y)=>dot(x,y));
+const spots=new Map();let spotsAt=-1;
+/** distance to the nearest cell middle, and how much further the next one is */
+const cellNoise=(x,y,s,m)=>{if(spotsAt!==t){spotsAt=t;spots.clear()}x/=s;y/=s;const X=floor(x),Y=floor(y),key=(X+40)*1000+Y+40+s*1e6;let near=spots.get(key);if(!near){near=[];for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const n=(X+i)*57+(Y+j)*131+900;near.push(X+i+.5+.36*sin(hash(n)*TAU+t*m),Y+j+.5+.36*sin(hash(n+7)*TAU+t*m*1.2))}spots.set(key,near)}
+ let a=81,b=81;for(let i=0;i<18;i+=2){const p=near[i]-x,q=near[i+1]-y,d=p*p+q*q;if(d<a){b=a;a=d}else if(d<b)b=d}a=Math.sqrt(a);return[a,Math.sqrt(b)-a]};
+const web=new Float32Array(C*C);let webAt=-1;
+const net=(k=1)=>{if(webAt!==t){webAt=t;for(let y=0;y<C;y++)for(let x=0;x<C;x++){const[a,b]=bend(x/1.5,y/1.5,5),w=.05+.035*sin(a*.06+t*.5)+.025*sin(b*.08-t*.4),[,e]=cellNoise(a+3*sin(b*.08+t*.6),b+3*sin(a*.07-t*.5),25,.9);web[y*C+x]=e<w?1.15-.7*e/w:e<w*2.6?.22:0}}shade((x,y,X,Y)=>k*web[Y*C+X],1)};
+const rings=(s,k,lo)=>shade((x,y)=>{const h=at(s,x,y)-(s.wall?level:0);return min(.5,(h-lo)*k)},1);
+const lace=()=>shade((x,y,X,Y)=>{const f=foam[Y*C+X];if(f<=.02)return 0;const[,e]=cellNoise(x,y,4.2,.35);return f>.82?.75:e<.34*f?1.1*f+.15:0});
+// ---- the ten waters ----
+const S=[
+["Today","Rows of dots that part around swimmers and rock when a drop lands.",today],
+["1. Net of light","The web of light you see on the floor of a sunny pool. It drifts, and every ripple bends it.",()=>net()],
+["2. Drawn lines","The dots join into long pen lines. A swimmer lifts the lines it passes, and a drop makes them jump.",()=>{for(let r=0;r<20;r++)for(let c=0;c<C;c++){const x=c/1.5,s=sin(x*.05+r*2.1+t*.5)+sin(x*.021-r*1.3-t*.3),h=at(calm,x,r*6.4);if(s<-.55&&abs(h)<.12)continue;dot(x,r*6.4+1.7*sin(x*.07+t*1.3+r*1.7)-clamp(h*4.5,-6,6))}}],
+["3. Slow swell","Wide, soft waves of grain roll through the pond, bright on top and black between. The water gets weight.",()=>shade((x,y)=>{const u=sin(x*.035+y*.21+1.6*sin(x*.045-t*.4)-t*1.3)+.45*sin(x*-.06+y*.13+1.5*sin(y*.04+t*.3)+t*.8);return clamp((u-.1)*.27+at(calm,x,y)*.6,0,.5)},1)],
+["4. Glitter","Each dot stretches into a dash when a wave lifts it, then shrinks away. Wakes and ripples sparkle.",()=>rows((x,y,c,r,x0)=>{const g=sin(x0*.09+r*.9-t*1.6)+.7*sin(x0*-.05+r*1.7+t*1.1),n=floor(clamp(g*2.2+abs(at(calm,x,y))*9,0,7));if(n<1)return;for(let i=0;i<n;i++)dot(x+(i-n/2)*.67,y)})],
+["5. Echoing ripples","Real waves. Rings spread, cross each other and bounce back from the edge of the pond, and swimmers cut a true V.",()=>rings(echo,1.5,.1)],
+["6. Deep water","Three layers of specks drift at different speeds and slide as you swim, so the pond looks deep.",()=>{const[fx,fy]=path(t);for(const[l,n,z,k,v]of[[0,260,2,.05,1],[1,130,2,.18,3],[2,46,3,.4,7]])for(let i=0;i<n;i++){const q=i*13+l*4001,m=(a,b)=>((a%b)+b)%b,x=m(hash(q)*130+t*v-(fx-60)*k,130)-5,y=m(hash(q+1)*130+sin(t*.6+q)*2-(fy-60)*k,130)-5;if(l||hash(q+2)>.5+.5*sin(t*1.2+q))sq(...(l?push(x,y):[x,y]).map(a=>a*3),z);if(l===2)sq(...push(x+1,y).map(a=>a*3),z)}}],
+["7. Drizzle","A light drizzle keeps landing all over, in rings far smaller than a real drop. The rain never stops.",()=>{rows((x,y,c,r)=>{if((c+r)%2)dot(x,y)});for(let i=0;i<46;i++){const L=.7+hash(i)*.5,k=floor(t/L+hash(i+9)),u=t/L+hash(i+9)-k,x=hash(i*31+k*7)*W,y=hash(i*17+k*11+3)*H,R=.5+4.2*ease(u);if(u<.12){sq(x*3,y*3,3);continue}for(let s=0,n=max(6,R*7);s<n;s++){const a=s/n*TAU,X=x+cos(a)*R,Y=y+sin(a)*R;if(1.25*(1-u)>bayer(floor(X*1.5),floor(Y*1.5)))dot(X,Y)}}}],
+["8. Foam","Swimmers and splashes leave white foam. It breaks into lace, then into bubbles, then it is gone.",()=>{rows((x,y)=>{if(foam[clamp(floor(y*1.5),0,C-1)*C+clamp(floor(x*1.5),0,C-1)]<.05)dot(x,y)});lace()}],
+["9. Current","The water flows. Short streaks ride a slow current, and curl into little whirls behind every tail.",()=>{for(const b of bits){const p=b.p,n=min(p.length,floor(b.life*8));for(let i=1;i<n;i++){const[a,c]=p[i-1],[d,e]=p[i];for(let q=0;q<2;q++)dot(a+(d-a)*q/2,c+(e-c)*q/2)}}}],
+["10. Clear to the bottom","You see sand and pebbles on the floor, bending under the ripples, and swimmers drop a shadow on them.",()=>{const sh=[path,chase].map((f,i)=>{const[x,y]=f(t),[a,b]=f(t-.03),g=atan2(y-b,x-a);return[x+7,y+10,cos(g),sin(g),i?1.7:1.3]});shade((X,Y)=>{const[x,y]=bend(X,Y,5);for(const[a,b,c,s,k]of sh){const u=((x-a)*c+(y-b)*s)/k,v=(-(x-a)*s+(y-b)*c)/k;if((u/4.6)**2+(v/2.6)**2<1||(u<-3&&u>-7&&abs(v)<(-u-2.4)*.8))return 0}
+ const q=x/15,z=y/15,i=floor(q),j=floor(z),n=i*71+j*193+500;if(hash(n)<.3){const r=.16+.2*hash(n+1),u=q-i-.5,v=(z-j-.5)*1.25,d=hypot(u,v);if(d<r)return d>r-.075?1:u+v<-r*.35?.55:.1;if(d<r+.1)return 0}
+ const w=sin(y*.62+2.2*sin(x*.055)+1.3*sin(x*.13+y*.04));return w>.62?.3:0},1)}],
+["My pick: 1 + 5 + 8","The net of light as the calm water, echoing ripples on top, and foam only where something moves or lands.",()=>{net(.62);rings(echo,.6,.55);lace()}]];
+// ---- the page ----
+const m=document.getElementById("m");m.innerHTML=S.map(([n,d])=>`<article><canvas width="360" height="360" role="img" aria-label="${n}"></canvas><h2>${n}</h2><p>${d}</p></article>`).join("");
+const cs=[...m.querySelectorAll("canvas")],cx=cs.map(c=>c.getContext("2d")),im=cx[0].createImageData(360,360),out=new Uint32Array(im.data.buffer),seen=new Set(cs.keys());let old=false;
+function draw(){sprites();gaps();for(const i of seen){for(let k=0;k<px.length;k++)px[k]=on[floor(floor(k/360)/3)*W+floor(k%360/3)]?0xffffffff:0xff000000;(old?today:S[i][2])();out.set(px);cx[i].putImageData(im,0,0)}}
+const io=new IntersectionObserver(es=>{es.forEach(e=>{const i=cs.indexOf(e.target);e.isIntersecting?seen.add(i):seen.delete(i)});if(!sp)draw()});
+let sp=1,due=0,last=0;
+function speed(v){sp=v;document.querySelectorAll("[data-s]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.s===v))}
+document.getElementById("n").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="old"){old=!old;b.setAttribute("aria-pressed",old);draw()}else speed(+b.dataset.s)};
+for(let i=0;i<330;i++)step();speed(matchMedia("(prefers-reduced-motion:reduce)").matches?0:1);draw();cs.forEach(c=>io.observe(c));
+self.ahead=n=>{speed(0);while(n--)step();const a=performance.now();draw();return performance.now()-a};
+requestAnimationFrame(function loop(n){if(sp){due+=min(.05,(n-last)/1000)*sp*60;let go=due>=2;while(go&&due>=1){step();due--}if(go)draw()}last=n;requestAnimationFrame(loop)});
+}</script></body></html>
