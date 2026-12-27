@@ -1,6 +1,6 @@
 namespace game
 
-// Moments: the arrival, the record, crashes, the moon, the bones and the board. Like juice.blood,
+// Moments: the arrival, the record, crashes, the bones and the board. Like juice.blood,
 // nothing here moves a hitbox or slows the score clock.
 
 pub const ARRIVE: f32 = 0.5
@@ -204,36 +204,6 @@ pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs {
         for i in 0..w.eel_segs_len.to_u64() {
             let d = (i.to_f32() - at).abs()
             if d < 3.0 { disc_px(p, gw, gh, w.eel_segs[i].x, w.eel_segs[i].y, 9.0 - d * 1.5, 0.42 - d * 0.1) }
-        }
-    }
-}
-
-/// The moon's reflection. It takes about two minutes to cross, and ripples shatter it. It hides
-/// while a big number or the lightning needs the dark.
-pub fn draw_moon(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    if glowing(w) || w.dead != 0 { return }
-    let ten = since_ten(w)
-    let show = if ten < NUMBER_DUR { 0.0 } else { std.f32.min(1.0, std.f32.min((ten - NUMBER_DUR) * 2.0, (10.0 - ten) * 2.0)) }
-    let a = 0.36 * (if w.run_time < 10.0 { std.f32.min(1.0, (10.0 - w.run_time) * 2.0) } else { show })
-    if a <= 0.0 { return }
-    let night = std.f32.rem_euclid(w.run_time + 14.0, 130.0) / 130.0
-    let mx = -30.0 + 240.0 * night
-    let my = 104.0 - 44.0 * std.f32.sin(night * std.f32.PI)
-    let y0 = (my - 34.0).to_i32()
-    for y in y0..(y0 + 112) {
-        for x in (mx.to_i32() - 36)..(mx.to_i32() + 36) {
-            if x < 0 || x >= W.to_i32() || a <= bayer(x, y) { continue }
-            let fx = x.to_f32()
-            let fy = y.to_f32()
-            let to = ripple_push(w, fx, fy)
-            let u = fx - (to.x - fx) * 1.8 - mx + 1.6 * std.f32.sin(fy * 0.45 + w.clock_t * 3.0)
-            let v = fy - (to.y - fy) * 1.8 - my
-            if std.f32.hypot(u, v) < 26.0 {
-                let pit = std.f32.hypot(u + 9.0, v + 6.0) < 7.0 || std.f32.hypot(u - 8.0, v - 9.0) < 5.0 || std.f32.hypot(u - 10.0, v + 10.0) < 3.4
-                if !pit { plot_px(p, gw, gh, fx, fy) }
-            } else if v > 0.0 && v < 74.0 && u.abs() < 15.0 - v * 0.12 && std.f32.floor(fy + w.clock_t * 4.0).to_i32() % 5 == 0 {
-                plot_px(p, gw, gh, fx, fy)
-            }
         }
     }
 }

@@ -179,7 +179,6 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
     clear_buf(p, gw, gh)
     draw_glints(p, gw, gh, t)
     draw_glow(p, gw, gh, w)
-    draw_moon(p, gw, gh, w)
     draw_number(p, gw, gh, w)
     draw_bones(p, gw, gh, w)
     clear_around(p, gw, gh, w)
