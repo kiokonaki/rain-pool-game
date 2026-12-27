@@ -36,7 +36,8 @@ pub const LOOP_DUR: f32 = 12.0
 pub const MAX_DROPS: u64 = 32
 pub const MAX_SPLASHES: u64 = 32
 pub const MAX_WAKES: u64 = 16
-pub const MAX_TRAIL: u64 = 28
+pub const TRAIL_LEN: u64 = 28
+pub const MAX_TRAIL: u64 = 252 // the fish, then the 8 enemies
 pub const MAX_ENEMIES: u64 = 8
 pub const SCHOOL_SIZE: u64 = 6
 pub const EEL_TRAIL_MAX: u64 = 160
@@ -216,8 +217,8 @@ pub struct World {
     drops: [Drop; 32]
     splashes: [Splash; 32]
     wakes: [Wake; 16]
-    trail: [Wake; 28]
-    trail_at: u32
+    trail: [Wake; 252]
+    trail_at: [u32; 9]
     enemies: [Enemy; 8]
     school_fish: [SchoolFish; 12]
     eel_trail: [Pt; 160]
@@ -373,8 +374,8 @@ pub fn fresh() -> World {
         drops: [empty_drop(); 32],
         splashes: [empty_splash(); 32],
         wakes: [empty_wake(); 16],
-        trail: [empty_wake(); 28],
-        trail_at: 0,
+        trail: [empty_wake(); 252],
+        trail_at: [0; 9],
         enemies: [empty_enemy(); 8],
         school_fish: [empty_sf(); 12],
         eel_trail: [empty_pt(); 160],

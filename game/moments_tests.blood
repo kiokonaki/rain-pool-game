@@ -122,3 +122,19 @@ test "the fish pushes the water as it swims, and still water settles" {
     let calm = swim_push(w, w.fish.x - 30.0, w.fish.y)
     assert calm.x == w.fish.x - 30.0
 }
+
+test "enemies push the water too, and a dead one lets it settle" {
+    for kind in 0..4u32 {
+        let w = quiet(5.0)
+        spawn_enemy_kind(mut w, kind)
+        for i in 0..50u32 { step(mut w, STILL); w.spawn_acc = -9.0; w.enemy_t = 9.0; w.dead = 0 }
+        let e = w.enemies[0]
+        assert swim_push(w, e.x + 5.0, e.y).x > e.x + 5.5
+        w.enemies[0].dead = 1
+        for i in 0..80u32 { step(mut w, STILL); w.spawn_acc = -9.0; w.enemy_t = 9.0 }
+        w.fish.x = 170.0
+        w.fish.y = 230.0
+        let spot = swim_push(w, e.x, e.y)
+        assert spot.x == e.x && spot.y == e.y
+    }
+}

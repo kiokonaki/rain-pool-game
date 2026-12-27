@@ -264,7 +264,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
             w.fish.ang = w.fish.ang + da * std.f32.min(1.0, dt * 10.0)
         }
         tick_jelly(mut w, sp, dt)
-        leave_trail(mut w)
+        leave_trail(mut w, 0, w.fish.x, w.fish.y)
         if sp > 25.0 { w.wake_acc = w.wake_acc + dt }
         if w.wake_acc > 0.2 {
             w.wake_acc = 0.0
@@ -280,6 +280,10 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
     }
 
     update_enemies(mut w, dt)
+    for i in 0..MAX_ENEMIES {
+        let e = w.enemies[i]
+        if e.active != 0 && e.dead == 0 { leave_trail(mut w, i + 1, e.x, e.y) }
+    }
 
     for i in 0..MAX_DROPS {
         if w.drops[i].active != 0 {
