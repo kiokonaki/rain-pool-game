@@ -5,7 +5,7 @@ namespace game
 // throws each joint by itself. Stepped at a fixed rate, so the same dice give the same meal.
 
 pub const JOINTS: u64 = 80
-const LIMB_H: f32 = 0.008333334
+pub const LIMB_H: f32 = 0.008333334
 
 @derive(Copy, Eq)
 pub struct Joint {
@@ -112,7 +112,7 @@ fn out_of(o: Pose, way: f32, u: f32, v: f32) -> (f32, f32) {
     (o.x + (x * c - y * s) * k, o.y + (x * s + y * c) * k)
 }
 
-fn pull(mut p: Joint, x: f32, y: f32, k: f32, calm: f32) {
+pub fn pull(mut p: Joint, x: f32, y: f32, k: f32, calm: f32) {
     let drag = 2.0 * calm * std.f32.sqrt(k)
     p.vx = p.vx + ((x - p.x) * k - p.vx * drag) * LIMB_H
     p.vy = p.vy + ((y - p.y) * k - p.vy * drag) * LIMB_H
@@ -155,6 +155,11 @@ pub fn tick_crew(w: World, mut c: Crew, m: Spot, dt: f32) {
         pull(mut lag, o.x, o.y, 210.0, 0.32)
         c.lag = lag
         if m.look == 9 { tick_pack(w, mut c, m, l, o, d) }
+        else if m.look == 11 { tick_net(w, mut c, l, o, d) }
+        else if m.look == 12 { tick_colony(w, mut c, l, o, d) }
+        else if m.look == 13 { tick_zip(mut c, l, d) }
+        else if m.look == 15 { tick_stones(w, mut c, l, o, d) }
+        else if m.look == 16 { tick_strider(w, mut c, l, o, d) }
         let (count, many) = limbs(m.look, l)
         for i in 0..count {
             for n in 0..many {
@@ -176,6 +181,11 @@ pub fn tick_crew(w: World, mut c: Crew, m: Spot, dt: f32) {
 
 /// A stroke that gets thinner or thicker, in the eater's grey.
 pub fn thick(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, a: Pt, b: Pt, ra: f32, rb: f32, ink: f32) needs { std.Unsafe } {
+    brush(p, gw, gh, a, b, ra, rb, ink, INK_DARK)
+}
+
+/// The same in any tone; 0 cuts it out again.
+pub fn brush(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, a: Pt, b: Pt, ra: f32, rb: f32, ink: f32, tone: u8) needs { std.Unsafe } {
     let r = std.f32.max(ra, rb) + 1.0
     let dx = b.x - a.x
     let dy = b.y - a.y
@@ -193,7 +203,7 @@ pub fn thick(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, a: Pt, b: Pt, ra: f32, rb:
             let ex = px - dx * k
             let ey = py - dy * k
             let half = ra + (rb - ra) * k
-            if ex * ex + ey * ey < half * half { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), INK_DARK) }
+            if ex * ex + ey * ey < half * half { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), tone) }
         }
     }
 }

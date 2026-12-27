@@ -39,7 +39,7 @@ pub fn new_run(mut w: World) {
     w.ghost = 0
     w.ghost_t = 0.0
     w.meals = [no_spot(); 2]
-    w.visits = [0; 11]
+    w.visits = [0; 17]
     w.plumes = [no_spot(); 2]
     w.eye_k = 0
     w.has_token = 0

@@ -27,7 +27,7 @@ test "whatever its mood, and whoever fights for it, the mouth is shut over the m
 }
 
 test "limbs trail but never fly off, and the same dice give the same limbs" {
-    let looks: [u32; 5] = [1, 6, 7, 9, 10]
+    let looks: [u32; 10] = [1, 6, 7, 9, 10, 11, 12, 13, 15, 16]
     for look in looks {
         for n in 0..10i32 {
             let w = still_pond()
@@ -44,7 +44,7 @@ test "limbs trail but never fly off, and the same dice give the same limbs" {
                 tick_depths(mut twin, 0.0166)
                 assert w.crews[0] == twin.crews[0]
                 if was.born == 0 { continue }
-                for k in 0..(if look == 9 { 7u64 } else { JOINTS }) {
+                for k in 0..(if look == 9 { 7u64 } else if look == 16 { 9 } else { JOINTS }) {
                     let q = w.crews[0].j[k]
                     most = std.f32.max(most, std.f32.hypot(q.x - was.j[k].x, q.y - was.j[k].y))
                 }
@@ -56,8 +56,8 @@ test "limbs trail but never fly off, and the same dice give the same limbs" {
 
 test "one that comes back in a run is the same one, older; a new run forgets it" {
     let w = still_pond()
-    let bodies: [i32; 11] = [0; 11]
-    let times: [u32; 11] = [0; 11]
+    let bodies: [i32; 17] = [0; 17]
+    let times: [u32; 17] = [0; 17]
     for i in 0..60u32 {
         w.meals[0] = no_spot()
         let rng = w
@@ -73,4 +73,28 @@ test "one that comes back in a run is the same one, older; a new run forgets it"
     new_run(mut w)
     feed(mut w, 50.0, 50.0, KIND_HUNTER)
     assert w.meals[0].age == 0
+}
+
+test "the ones made of loose parts are on the meal at the bite, and the zipper is shut" {
+    let looks: [u32; 5] = [11, 12, 13, 15, 16]
+    for look in looks {
+        for n in 0..16i32 {
+            let w = still_pond()
+            w.meals[0] = meal(look, n)
+            for i in 0..109u32 { tick_depths(mut w, 0.0166) } // 1.81 s
+            let c = w.crews[0]
+            let x: f32 = 0.0
+            let y: f32 = 0.0
+            if look == 13 {
+                for i in 0..13u64 { assert c.j[i].x.abs() < 3.5 }
+                continue
+            }
+            let many: u64 = if look == 11 { 36 } else if look == 12 { 5 } else if look == 15 { 10 } else { 1 }
+            for i in 0..many {
+                x = x + c.j[i].x / many.to_f32()
+                y = y + c.j[i].y / many.to_f32()
+            }
+            assert std.f32.hypot(x - 90.0, y - 105.0) < 13.0
+        }
+    }
 }

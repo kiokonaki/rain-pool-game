@@ -3,7 +3,7 @@ namespace game
 // The faces of the eater. Each says whether a point is part of the creature: (u, v) from the middle,
 // where the body lies, with 1 about its edge and v down; g how far its mouth is open, 0 to 1; t seconds.
 
-pub const LOOKS: u32 = 11
+pub const LOOKS: u32 = 17
 
 pub fn in_eater(look: u32, u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     match look {
@@ -16,8 +16,8 @@ pub fn in_eater(look: u32, u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
         6 => jelly(u, v, g, t, l)
         7 => moray_head(u, v, g, t, l) == 1
         8 => snapper(u, v, g, t, l)
-        9 => false // the pack is drawn one by one
-        _ => sprout(u, v, g, t, l)
+        10 => sprout(u, v, g, t, l)
+        _ => false // the pack (9) and those from 11 on draw themselves
     }
 }
 

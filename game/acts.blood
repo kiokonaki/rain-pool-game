@@ -45,10 +45,10 @@ fn claps(z: f32, all: f32) -> (f32, f32) {
 }
 
 pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
-    let shakes: [f32; 11] = [0.12, 0.16, 0.16, 0.12, 0.05, 0.22, 0.08, 0.4, 0.2, 0.1, 0.2]
-    let chews: [f32; 11] = [3.0, 0.0, 2.0, 3.0, 0.0, 5.0, 0.0, 2.0, 3.0, 4.0, 3.0]
+    let shakes: [f32; 17] = [0.12, 0.16, 0.16, 0.12, 0.05, 0.22, 0.08, 0.4, 0.2, 0.1, 0.2, 0.1, 0.1, 0.12, 0.0, 0.16, 0.0]
+    let chews: [f32; 17] = [3.0, 0.0, 2.0, 3.0, 0.0, 5.0, 0.0, 2.0, 3.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0]
     // how far each may lie from upright: some have no up or down at all
-    let leans: [f32; 11] = [3.14, 3.14, 3.14, 0.5, 1.2, 0.4, 3.14, 3.14, 0.9, 3.14, 3.14]
+    let leans: [f32; 17] = [3.14, 3.14, 3.14, 0.5, 1.2, 0.4, 3.14, 3.14, 0.9, 3.14, 3.14, 3.14, 3.14, 3.14, 3.14, 0.35, 3.14]
     let look = m.look
     let k = look.to_u64()
     let way = l.way
@@ -147,6 +147,11 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         lunge = 0.1
         sink = 1.0
         fade = 1.0 - smoothstep(0.85, 1.0, z)
+    } else if look > 10 { // built from rules: its parts do the rest, see soft.blood and built.blood
+        size = 1.0
+        lunge = 0.12
+        sink = 1.0
+        fade = 1.0 - smoothstep(0.72, 1.0, z)
     } else { // it swims off head first, a stroke at a time
         size = 0.3 + 0.7 * swing(d, 0.05, 0.85)
         lunge = 0.2

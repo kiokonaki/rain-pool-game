@@ -238,8 +238,8 @@ pub struct World {
     meals: [Spot; 2]
     look: u32
     crews: [Crew; 2] // the moving parts of what eats meals[0] and meals[1]
-    known: [i32; 11] // the body of each eater met in this run
-    visits: [u32; 11]
+    known: [i32; 17] // the body of each eater met in this run
+    visits: [u32; 17]
     plumes: [Spot; 2]
     eye_x: f32
     eye_y: f32
@@ -419,8 +419,8 @@ pub fn fresh() -> World {
         ghost_t: 0.0,
         meals: [no_spot(); 2],
         crews: [no_crew(); 2],
-        known: [0; 11],
-        visits: [0; 11],
+        known: [0; 17],
+        visits: [0; 17],
         look: 0,
         plumes: [no_spot(); 2],
         eye_x: 0.0,

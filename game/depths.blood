@@ -113,6 +113,18 @@ fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, k: u64) needs {
         draw_pack(p, gw, gh, w.crews[k], l, o, d)
         return
     }
+    if m.look > 10 {
+        if w.crews[k].born == 0 { return }
+        match m.look {
+            11 => draw_net(p, gw, gh, w.crews[k], l, o)
+            12 => draw_colony(p, gw, gh, w.crews[k], l, o, d)
+            13 => draw_zip(p, gw, gh, w.crews[k], l, o, d)
+            14 => draw_carpet(p, gw, gh, l, o, d)
+            15 => draw_stones(p, gw, gh, w.crews[k], l, o, d)
+            _ => draw_strider(p, gw, gh, w.crews[k], l, o, d)
+        }
+        return
+    }
     if w.crews[k].born != 0 { // its loose parts trail behind it, and swing past when it stops
         l.hx = std.f32.clamp((w.crews[k].lag.x - o.x) / 26.0, -0.4, 0.4)
         l.hy = std.f32.clamp((w.crews[k].lag.y - o.y) / 26.0, -0.4, 0.4)

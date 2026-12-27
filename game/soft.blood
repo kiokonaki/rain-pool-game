@@ -1,0 +1,197 @@
+namespace game
+
+// Eaters with no body to draw, only rules: the living net, the melting colony and the creeping carpet.
+// They keep the pose, moods and meals of all the others: o.x and o.y is where they are, o.size how big.
+
+const NET: u64 = 6 // threads each way
+
+fn corner(i: u64) -> i32 { if i == 0 { 0 } else if i == 5 { 1 } else if i == 35 { 2 } else if i == 30 { 3 } else { -1 } }
+
+/// Two knots with a thread between them: pull them to its length. Corners do not give.
+fn tie(mut c: Crew, a: u64, b: u64, len: f32) {
+    let p = c.j[a]
+    let q = c.j[b]
+    let dx = q.x - p.x
+    let dy = q.y - p.y
+    let far = std.f32.max(0.01, std.f32.hypot(dx, dy))
+    let f = (far - len) / far * 0.42
+    if corner(a) < 0 { c.j[a] = Joint { x: p.x + dx * f, y: p.y + dy * f, vx: p.vx + dx * f * 22.0, vy: p.vy + dy * f * 22.0 } }
+    if corner(b) < 0 { c.j[b] = Joint { x: q.x - dx * f, y: q.y - dy * f, vx: q.vx - dx * f * 22.0, vy: q.vy - dy * f * 22.0 } }
+}
+
+/// In: a crumpled knot unfolds and sags round the meal. Bite: the corners meet. Out: it carries the bundle off.
+pub fn tick_net(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
+    let unit = o.size / 26.0
+    let open = smoothstep(0.02, 0.85, t)
+    let shut = smoothstep(BITE - 0.22, BITE, t)
+    let q = t - BITE
+    let z = left(t)
+    let go = z * z * (3.0 - 2.0 * z)
+    let out = pick(l.seed, 70) * std.f32.TAU
+    let gx = o.x + std.f32.cos(out) * 44.0 * go
+    let gy = o.y - 12.0 * shut * unit + std.f32.sin(out) * 44.0 * go
+    let len = (2.0 + 7.4 * open) * (1.0 - 0.22 * shut) * (1.0 - 0.5 * go) * unit * (1.0 + 0.5 * swell(l, t))
+    let jig = shut * (1.0 - go) * (90.0 + 620.0 * std.f32.sin(q * 11.0).abs() * (1.0 - smoothstep(0.55, 0.75, q)))
+    for i in 0..36u64 {
+        let k = i.to_f32()
+        let p = c.j[i]
+        if c.born == 0 { p = Joint { x: o.x + ((i % NET).to_f32() - 2.5) * 1.5, y: o.y + ((i / NET).to_f32() - 2.5) * 1.5, vx: 0.0, vy: 0.0 } }
+        let (ax, ay) = thrown(w, p.x, p.y)
+        p.vx = p.vx + ax
+        p.vy = p.vy + ay
+        let at = corner(i)
+        if at >= 0 {
+            let a = o.ang + (at.to_f32() + 0.5) * std.f32.HALF_PI
+            let r = ((6.0 + 25.0 * open + 2.5 * std.f32.sin(t * 5.0 + at.to_f32() * 2.0)) * (1.0 - shut) + 2.5) * unit
+            pull(mut p, gx + std.f32.cos(a) * r, gy + std.f32.sin(a) * r, 260.0, 0.5)
+        } else {
+            // the middle hangs down once it is tied, and drags behind on the way out
+            let tx = if shut > 0.5 { gx + 5.0 * std.f32.sin(t * 4.0) * go - std.f32.cos(out) * 10.0 * go } else { o.x }
+            let ty = if shut > 0.5 { gy + 15.0 * unit } else { o.y }
+            p.vx = (p.vx + ((tx - p.x) * (4.0 + 5.0 * shut) + jig * std.f32.sin(t * 31.0 + k * 1.7) + 30.0 * std.f32.sin(t * 4.0 + k)) * LIMB_H) * 0.985
+            p.vy = (p.vy + ((ty - p.y) * (4.0 + 22.0 * shut) + jig * std.f32.cos(t * 27.0 + k * 2.3) + 30.0 * std.f32.cos(t * 3.4 + k * 1.3)) * LIMB_H) * 0.985
+            p.x = p.x + p.vx * LIMB_H
+            p.y = p.y + p.vy * LIMB_H
+        }
+        c.j[i] = p
+    }
+    for pass in 0..4i32 {
+        for i in 0..36u64 {
+            if i % NET < 5 { tie(mut c, i, i + 1, len * (0.82 + 0.36 * pick(l.body, 100 + i.to_i32()))) }
+            if i < 30 { tie(mut c, i, i + NET, len * (0.82 + 0.36 * pick(l.body, 140 + i.to_i32()))) }
+        }
+    }
+}
+
+fn spot(j: Joint) -> Pt { Pt { x: j.x, y: j.y } }
+
+pub fn draw_net(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Pose) needs { std.Unsafe } {
+    for i in 0..36u64 {
+        let x = i % NET
+        let y = i / NET
+        // an old net has lost a thread or two in the middle
+        let torn = l.age > 1 && pick(l.body, 180 + i.to_i32()) < 0.08 * l.age.to_f32() && x > 0 && x < 4 && y > 0 && y < 4
+        let across: f32 = if y == 0 || y == 5 { 1.35 } else { 0.85 }
+        let down: f32 = if x == 0 || x == 5 { 1.35 } else { 0.85 }
+        if x < 5 && !torn { thick(p, gw, gh, spot(c.j[i]), spot(c.j[i + 1]), across, across, o.ink) }
+        if y < 5 { thick(p, gw, gh, spot(c.j[i]), spot(c.j[i + NET]), down, down, o.ink) }
+        if corner(i) >= 0 { thick(p, gw, gh, spot(c.j[i]), spot(c.j[i]), 2.8, 2.8, o.ink) }
+    }
+}
+
+fn drops_of(l: Life) -> u64 { std.num.min(8i32, 5 + (l.a * 2.99).to_i32() + l.age.to_i32() / 2).to_u64() }
+
+/// In: fat drops rise apart and melt into one mouth. Out: they part again, in three teams.
+pub fn tick_colony(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
+    let unit = o.size / 26.0
+    let near = smoothstep(0.0, 0.95, t)
+    let z = left(t)
+    let go = z * z * (3.0 - 2.0 * z)
+    let q = t - BITE
+    let shut = smoothstep(BITE - 0.16, BITE, t)
+    let count = drops_of(l)
+    for i in 0..count {
+        let one = pick(l.body, 70 + i.to_i32())
+        let a = (i.to_f32() + 0.5 * one) / count.to_f32() * std.f32.TAU + l.way * (0.5 + l.b) * t + o.ang
+        let r = (31.0 - 17.0 * near + 2.6 * std.f32.sin(t * 4.0 + one * 9.0) - 5.0 * shut + 3.0 * std.f32.sin(one * 9.0 + t * 9.0) * smoothstep(0.05, 0.2, q) * (1.0 - smoothstep(0.6, 0.75, q))) * unit
+        let team = ((i % 3).to_f32() + 0.6 * pick(l.seed, 80 + (i % 3).to_i32())) / 3.0 * std.f32.TAU
+        let x = o.x + std.f32.cos(a) * r * (1.0 - go) + std.f32.cos(team) * 32.0 * go
+        let y = o.y + std.f32.sin(a) * r * (1.0 - go) + std.f32.sin(team) * 32.0 * go
+        let p = if c.born == 0 { Joint { x: x, y: y, vx: 0.0, vy: 0.0 } } else { c.j[i] }
+        let (ax, ay) = thrown(w, p.x, p.y)
+        p.vx = p.vx + ax
+        p.vy = p.vy + ay
+        pull(mut p, x, y, 90.0, 0.4)
+        c.j[i] = p
+    }
+}
+
+pub fn draw_colony(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Pose, t: f32) needs { std.Unsafe } {
+    let count = drops_of(l)
+    let z = left(t)
+    let fat = (0.45 + 0.55 * smoothstep(0.0, 0.95, t)) * (1.0 - 0.55 * z * z) * o.size / 26.0
+    let r2: [f32; 8] = [0.0; 8]
+    for i in 0..count {
+        let r = (5.2 + 3.2 * pick(l.body, 90 + i.to_i32())) * fat
+        r2[i] = r * r
+    }
+    let hole = 10.0 * o.gape * o.size / 26.0
+    let cx = o.x.to_i32()
+    let cy = o.y.to_i32()
+    for y in std.num.max(0i32, cy - 54)..std.num.min(gh.to_i32(), cy + 54) {
+        for x in std.num.max(0i32, cx - 54)..std.num.min(gw.to_i32(), cx + 54) {
+            if o.ink <= bayer(x, y) { continue }
+            let px = x.to_f32() + 0.5
+            let py = y.to_f32() + 0.5
+            let f: f32 = 0.0
+            for i in 0..count {
+                let dx = px - c.j[i].x
+                let dy = py - c.j[i].y
+                f = f + r2[i] / (dx * dx + dy * dy + 1.0)
+            }
+            if f <= 1.0 { continue }
+            if hole > 0.6 {
+                let far = std.f32.hypot(px - o.x, py - o.y)
+                if far < hole + 1.5 && far < hole + 1.3 * std.f32.sin(std.f32.atan2(py - o.y, px - o.x) * 3.0 + t * 5.0) { continue }
+            }
+            plot_ink(p, gw, gh, px, py, INK_DARK)
+        }
+    }
+    if fat < 0.6 || z > 0.6 { return }
+    for i in 0..count {
+        if i % 2 == 0 { eye_at(p, gw, gh, c.j[i].x + (c.j[i].x - o.x) * 0.12, c.j[i].y + (c.j[i].y - o.y) * 0.12, 2.6, l, t + i.to_f32() * 0.13) }
+    }
+}
+
+/// An eye in something dark: a hole, and in it a pupil that turns to the fish.
+pub fn eye_at(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, r: f32, l: Life, t: f32) needs { std.Unsafe } {
+    let at = Pt { x: x, y: y }
+    if wink(t, 1.05) < 0.4 { return }
+    brush(p, gw, gh, at, at, r + 0.5 * l.start, r + 0.5 * l.start, 2.0, 0)
+    let to = Pt { x: x + l.gx * r * 0.5, y: y + l.gy * r * 0.5 }
+    brush(p, gw, gh, to, to, r * 0.5, r * 0.5, 2.0, INK_DARK)
+}
+
+/// Cells that live near food and die away from it. In: the patch creeps up from one side, growing at the
+/// front and dying behind. A lake stays open in it round the meal, and closes. Out: it breaks into islands.
+pub fn draw_carpet(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, o: Pose, t: f32) needs { std.Unsafe } {
+    let unit = o.size / 26.0
+    let from = pick(l.seed, 70) * std.f32.TAU
+    let come = 40.0 * (1.0 - smoothstep(0.0, 0.95, t))
+    let cx = std.f32.cos(from) * come
+    let cy = std.f32.sin(from) * come
+    let wide = (8.0 + 15.0 * smoothstep(0.0, 1.0, t) + 2.0 * l.a) * unit
+    let lobes = 2.0 + std.f32.floor(l.b * 3.99)
+    let z = left(t)
+    let isle_x: [f32; 4] = [0.0; 4]
+    let isle_y: [f32; 4] = [0.0; 4]
+    for i in 0..4u64 {
+        let a = (i.to_f32() + 0.7 * pick(l.seed, 71 + i.to_i32())) * std.f32.HALF_PI
+        isle_x[i] = std.f32.cos(a) * (15.0 + 22.0 * z) * unit
+        isle_y[i] = std.f32.sin(a) * (15.0 + 22.0 * z) * unit
+    }
+    let lake = 8.5 * o.gape * unit
+    for i in 0..900i32 {
+        let gx = ((i % 30).to_f32() - 14.5) * 3.2
+        let gy = ((i / 30).to_f32() - 14.5) * 3.2
+        let dx = gx - cx
+        let dy = gy - cy
+        let far = std.f32.hypot(dx, dy)
+        if far > wide * 1.7 { continue }
+        let rough = pick(l.body, 200 + i)
+        let alive = (wide - far * (1.0 + 0.27 * std.f32.cos(std.f32.atan2(dy, dx) * lobes + l.c * 6.0 + t * l.way)) - 6.0 * rough + 2.0 * std.f32.sin(t * 5.0 + rough * 30.0)) / 4.0
+        let mid = std.f32.hypot(gx, gy)
+        alive = std.f32.min(alive, (mid - lake + 2.0 * rough) / 2.5)
+        if z > 0.0 {
+            let isle: f32 = 99.0
+            for k in 0..4u64 { isle = std.f32.min(isle, std.f32.hypot(gx - isle_x[k], gy - isle_y[k])) }
+            alive = std.f32.min(alive, (24.0 * (1.0 - z) * unit - isle) / 3.0)
+        }
+        if alive < 0.12 { continue }
+        // the swallowing runs through it as a wave
+        let lump = 0.5 * gulp(l, t, mid / 26.0)
+        let r = std.f32.max(2.45, 2.8 + 0.8 * std.f32.sin(mid * 0.35 - t * 9.0) * (if t > BITE { 1.2 } else { 0.7 }) + 2.0 * lump) * std.f32.min(1.0, alive)
+        let at = Pt { x: o.x + gx + 1.1 * std.f32.sin(t * 3.0 + gy * 0.2) + 6.0 * l.fx * (1.0 - mid / 60.0), y: o.y + gy + std.f32.cos(t * 2.6 + gx * 0.2) + 6.0 * l.fy * (1.0 - mid / 60.0) }
+        thick(p, gw, gh, at, at, r, r, o.ink)
+    }
+}
