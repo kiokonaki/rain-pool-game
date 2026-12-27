@@ -86,9 +86,9 @@ pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
     let oy: f32 = y
     for i in 0..(MAX_ENEMIES + 1) {
         // a puffer that pops and a crash shove the water too
-        let at = if i == MAX_ENEMIES { Splash { active: 1, x: w.crash_x, y: w.crash_y, age: w.crash_t, big: 0, seed: 0 } } else {
+        let at = if i == MAX_ENEMIES { Splash { active: 1, x: w.crash_x, y: w.crash_y, age: w.crash_t, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } } else {
             let e = w.enemies[i]
-            Splash { active: if e.active != 0 && e.dead == 0 && e.state == STATE_PUFF { 1 } else { 0 }, x: e.x, y: e.y, age: e.st, big: 0, seed: 0 }
+            Splash { active: if e.active != 0 && e.dead == 0 && e.state == STATE_PUFF { 1 } else { 0 }, x: e.x, y: e.y, age: e.st, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
         }
         if at.active == 0 || at.age > 1.1 { continue }
         let to = shove(at, 10.0, x, y)
@@ -219,7 +219,7 @@ fn clear_disc(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32)
     let y = std.f32.floor(cy).to_i32()
     for dy in -n..=n {
         for dx in -n..=n {
-            if (dx * dx + dy * dy).to_f32() <= r * r { clear_px(p, gw, gh, x + dx, y + dy) }
+            if (dx * dx + dy * dy).to_f32() <= r * r { clear_light(p, gw, gh, x + dx, y + dy) }
         }
     }
 }
@@ -288,6 +288,4 @@ pub fn draw_iris(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
             else if r > 1.0 && (q > r - 2.2 || (q > r - 9.0 && 0.35 * (1.0 - (r - q) / 9.0) > bayer(x, y))) { plot_px(p, gw, gh, x.to_f32(), y.to_f32()) }
         }
     }
-    let b = (w.dead_t - 1.0) / 0.8
-    if b > 0.0 && b < 1.0 { ring_px(p, gw, gh, w.fish.x + std.f32.sin(b * 9.0) * 2.0, w.fish.y - b * 40.0, 2.4, 1.1, 0.0, 1, false) }
 }

@@ -33,14 +33,20 @@ pub fn clear_buf(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64) needs { std.Unsafe } {
     }
 }
 
-pub fn plot_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32) needs { std.Unsafe } {
+// What the grid holds while a frame is painted: 0 is dark water.
+pub const INK_DEEP: u8 = 2 // swims under the surface
+pub const INK_DARK: u8 = 3 // the eater, deeper still
+
+pub fn plot_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32) needs { std.Unsafe } { plot_ink(p, gw, gh, x, y, 1) }
+
+pub fn plot_ink(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, ink: u8) needs { std.Unsafe } {
     let ix = std.f32.floor(x).to_i32()
     let iy = std.f32.floor(y).to_i32()
     if ix < 0 || iy < 0 { return }
     let ux = ix.to_u64()
     let uy = iy.to_u64()
     if ux >= gw || uy >= gh { return }
-    p.write_at((uy * gw + ux) * 4, 1)
+    p.write_at((uy * gw + ux) * 4, ink)
 }
 
 pub fn clear_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ix: i32, iy: i32) needs { std.Unsafe } {
@@ -49,6 +55,13 @@ pub fn clear_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ix: i32, iy: i32) needs
     let uy = iy.to_u64()
     if ux >= gw || uy >= gh { return }
     p.write_at((uy * gw + ux) * 4, 0)
+}
+
+/// Clears a pixel, but not the eater: it is dark enough to read anything against.
+pub fn clear_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ix: i32, iy: i32) needs { std.Unsafe } {
+    if ix < 0 || iy < 0 || ix >= gw.to_i32() || iy >= gh.to_i32() { return }
+    let o = (iy.to_u64() * gw + ix.to_u64()) * 4
+    if p.read_at(o) != INK_DARK { p.write_at(o, 0) }
 }
 
 pub fn plot_behind(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32) needs { std.Unsafe } {

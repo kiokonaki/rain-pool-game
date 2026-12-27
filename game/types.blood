@@ -77,6 +77,18 @@ pub struct Splash {
     age: f32
     big: u32
     seed: u32
+    cut_t: f32 // its age when the fish swam through the ring, 0 if never
+    cut_a: f32 // where on the ring
+    cut_way: f32 // which way it was going
+}
+
+/// A place where something is happening, and for how long.
+@derive(Copy, Eq)
+pub struct Spot {
+    x: f32
+    y: f32
+    t: f32
+    kind: u32
 }
 
 @derive(Copy, Eq)
@@ -219,6 +231,11 @@ pub struct World {
     ghost_y: f32
     ghost_a: f32
     ghost_t: f32
+    meals: [Spot; 2]
+    plumes: [Spot; 2]
+    eye_x: f32
+    eye_y: f32
+    eye_k: i32
     fish: Fish
     has_target: u32
     target_x: f32
@@ -316,7 +333,8 @@ pub fn drop_sound(mut w: World, big: u32, x: f32) {
 }
 
 pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
-pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0 } }
+pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } }
+pub fn no_spot() -> Spot { Spot { x: 0.0, y: 0.0, t: 99.0, kind: 0 } }
 pub fn empty_wake() -> Wake { Wake { active: 0, x: 0.0, y: 0.0, age: 0.0 } }
 pub fn empty_sf() -> SchoolFish { SchoolFish { dead: 1, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, dead_t: 0.0 } }
 pub fn empty_pt() -> Pt { Pt { x: 0.0, y: 0.0 } }
@@ -391,6 +409,11 @@ pub fn fresh() -> World {
         ghost_y: 0.0,
         ghost_a: 0.0,
         ghost_t: 0.0,
+        meals: [no_spot(); 2],
+        plumes: [no_spot(); 2],
+        eye_x: 0.0,
+        eye_y: 0.0,
+        eye_k: 0,
         fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI },
         has_target: 0,
         target_x: 90.0,

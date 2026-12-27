@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-test("swimming makes grey waves that stay bounded, and only deep things are the other grey", async () => {
+test("swimming makes grey waves that stay bounded, and only deep things are the other greys", async () => {
   const { instance: { exports: e } } = await WebAssembly.instantiate(fs.readFileSync(new URL("public/game.wasm", import.meta.url)), {});
   e.__wasm_call_ctors();
   const st = e.blood_alloc(e.state_bytes(), 16), px = e.blood_alloc(180 * 240 * 4, 16);
@@ -16,6 +16,7 @@ test("swimming makes grey waves that stay bounded, and only deep things are the 
     e.compose(st, px, big, water);
     if (i % 60 === 0) for (const v of new Uint32Array(e.memory.buffer, big, 540 * 720)) seen.set(v, (seen.get(v) || 0) + 1);
   }
-  assert.deepEqual([...seen.keys()].sort((a, b) => a - b), [0xff000000, 0xff444444, 0xff6a6a6a, 0xffffffff]);
+  const inks = [...seen.keys()].filter((v) => v !== 0xff333333); // the eater, which comes only when something died
+  assert.deepEqual(inks.sort((a, b) => a - b), [0xff000000, 0xff444444, 0xff6a6a6a, 0xffffffff]);
   for (const h of new Float32Array(e.memory.buffer, water, 43200)) assert.ok(Math.abs(h) < 30, `wave height ${h}`);
 });

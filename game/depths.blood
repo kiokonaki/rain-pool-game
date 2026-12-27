@@ -1,0 +1,180 @@
+namespace game
+
+// What lives under the pond: the eater that takes the dead, and the eyes. Only looks: neither can
+// touch anything. They move in jerks, 14 a second, with shaking edges, like drawings by hand.
+
+pub const EAT_BITE: f32 = 1.65
+const EAT_END: f32 = 3.0
+const JERKS: f32 = 14.0
+const EYES_FIRST: f32 = 6.5 // then every 30 s, clear of the big tens and the lightning
+const EYES_DUR: f32 = 3.2
+
+/// Leaves a body for the eater. It takes one meal at a time in any one place.
+pub fn feed(mut w: World, x: f32, y: f32, kind: u32) {
+    let free: u64 = 9
+    for i in 0..2u64 {
+        let m = w.meals[i]
+        if m.t >= EAT_END { free = std.num.min(free, i) }
+        else if std.f32.hypot(m.x - x, m.y - y) < 50.0 { return }
+    }
+    if free < 9 { w.meals[free] = Spot { x: x, y: y, t: 0.0, kind: kind } }
+}
+
+pub fn tick_depths(mut w: World, dt: f32) {
+    for i in 0..2u64 {
+        let was = w.meals[i].t
+        w.meals[i].t = std.f32.min(99.0, was + dt)
+        if was < EAT_BITE && was + dt >= EAT_BITE { push_sfx(mut w, SFX_BIG, 0.5, w.meals[i].x / W.to_f32() - 0.5) }
+    }
+    // the eyes jump from place to place: mostly to the fish, sometimes at nothing
+    let d = since_eyes(w)
+    if d >= EYES_DUR { return }
+    let k = std.f32.floor(d * 6.0).to_i32() + 1
+    if k == w.eye_k { return }
+    w.eye_k = k
+    let h = hash_u32(k * 7 + w.run_id.to_i32())
+    if h < 0.3 { return }
+    let a = std.f32.atan2(w.fish.y - eyes_y(w), w.fish.x - W.to_f32() * 0.5)
+    if h > 0.85 { a = h * 90.0 }
+    w.eye_x = std.f32.cos(a)
+    w.eye_y = std.f32.sin(a)
+}
+
+pub fn since_eyes(w: World) -> f32 {
+    if w.run_time < EYES_FIRST { return 99.0 }
+    std.f32.rem_euclid(w.run_time - EYES_FIRST, 30.0)
+}
+
+fn eyes_y(w: World) -> f32 {
+    if (std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() & 1) == 0 { 78.0 } else { 172.0 }
+}
+
+/// 0 between two teeth, 1 at a tip.
+fn tooth(x: f32) -> f32 { 1.0 - (std.f32.rem_euclid(x, 1.0) - 0.5).abs() * 2.0 }
+
+/// How far a point is from a stroke.
+fn stroke(u: f32, v: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+    let x = c - a
+    let y = d - b
+    let k = std.f32.clamp(((u - a) * x + (v - b) * y) / (x * x + y * y), 0.0, 1.0)
+    std.f32.hypot(u - a - x * k, v - b - y * k)
+}
+
+/// The old angler, seen from above as it comes up: is this point part of it? One is its edge,
+/// `g` how far its mouth is open.
+fn angler(u: f32, v: f32, g: f32, t: f32) -> bool {
+    let sway = std.f32.sin(t * 8.0) * 0.12
+    if std.f32.hypot(u - 0.35 - sway, v + 1.2) < 0.15 { return true }
+    if stroke(u, v, 0.0, -0.7, 0.2 + sway * 0.4, -1.15) < 0.045 || stroke(u, v, 0.2 + sway * 0.4, -1.15, 0.35 + sway, -1.2) < 0.045 { return true }
+    let eye = std.f32.hypot(u.abs() - 0.5, v + 0.42)
+    if eye < 0.2 { return eye < 0.08 }
+    let y0 = (v - 0.05) / 0.86
+    if u * u + y0 * y0 > 1.0 {
+        return u.abs() > 0.8 && u.abs() < 1.25 && (v - 0.05 - 0.12 * std.f32.sin(t * 12.0 + u * 4.0)).abs() < (u.abs() - 0.7) * 0.6
+    }
+    let q = 1.0 - (u / 0.78) * (u / 0.78)
+    if q <= 0.0 { return true }
+    let y = v - 0.28
+    let gap = (0.6 * g + 0.03) * std.f32.sqrt(q)
+    if y.abs() > gap { return true }
+    g > 0.1 && gap - y.abs() < (0.42 * tooth(u * 3.5) + 0.02) * std.f32.min(1.0, g * 1.4) * (if y < 0.0 { 1.0 } else { 0.75 })
+}
+
+fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
+    let d = m.t - 0.6 // the plume goes first
+    if d < 0.0 || m.t >= EAT_END { return }
+    let k = std.f32.floor(d * JERKS)
+    let ki = k.to_i32()
+    let t = k / JERKS
+    let sink = std.f32.clamp((t - 1.35) / 0.95, 0.0, 1.0)
+    let up = if t < 1.05 { ease_out(t / 0.85) } else { 1.0 - sink * std.f32.sqrt(sink) }
+    let size = 25.0 * (0.12 + 0.88 * up + (if t < 1.05 { 0.1 * std.f32.sin(t * 16.0) * up } else { 0.0 }))
+    let g = if t < 0.45 { 0.12 } else if t < 1.0 { ease_out((t - 0.45) / 0.4) * (1.0 + 0.08 * std.f32.sin(t * 40.0)) } else { std.f32.max(0.0, 1.0 - (t - 1.0) / 0.1) }
+    let gulp = if t > 1.1 && t < 1.5 { 0.16 * std.f32.sin((t - 1.1) * 40.0) * std.f32.exp((1.1 - t) * 5.0) } else { 0.0 }
+    let a = 0.24 * std.f32.sin(t * 8.5) + 0.1 * std.f32.sin(t * 21.0)
+    let c = std.f32.cos(a)
+    let s = std.f32.sin(a)
+    let x = m.x + 3.5 * std.f32.sin(t * 6.3) * (1.0 - up * 0.4) + hash_u32(ki) * 1.4 - 0.7
+    let y = m.y + 2.5 * std.f32.cos(t * 7.7) + hash_u32(ki + 50) * 1.4 - 0.7
+    let r = std.f32.ceil(size * 1.6).to_i32()
+    let x0 = std.f32.floor(x).to_i32()
+    let y0 = std.f32.floor(y).to_i32()
+    for py in std.num.max(0i32, y0 - r)..std.num.min(gh.to_i32(), y0 + r) {
+        for px in std.num.max(0i32, x0 - r)..std.num.min(gw.to_i32(), x0 + r) {
+            if 0.15 + 1.3 * up <= bayer(px, py) { continue }
+            let n = hash_u32(px / 4 * 31 + py / 4 * 77 + ki * 13) * 1.5 - 0.75
+            let e = (px.to_f32() + 0.5 + n - x) / size / (1.0 + gulp)
+            let f = (py.to_f32() + 0.5 - n - y) / size / (1.0 - gulp)
+            if angler(e * c + f * s, f * c - e * s, g, t) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
+        }
+    }
+}
+
+/// The body on its way down, until the bite.
+fn draw_body(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
+    if m.t >= EAT_BITE { return }
+    let u = m.t / EAT_BITE
+    let f = Fish { x: m.x + 1.5 * std.f32.sin(m.t * 9.0), y: m.y + 1.5 * u, vx: 0.0, vy: 0.0, ang: 2.6 + u * 2.0 }
+    draw_fish_ink(p, gw, gh, f, 0.0, 1.1, 1.8 - 0.8 * u, if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
+}
+
+pub fn draw_eaters(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    for i in 0..2u64 { draw_eater(p, gw, gh, w.meals[i]) }
+    for i in 0..2u64 { draw_body(p, gw, gh, w.meals[i]) }
+}
+
+/// Bubbles where the eater went down.
+pub fn draw_burps(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    for j in 0..2u64 {
+        let m = w.meals[j]
+        for i in 0..8i32 {
+            let d = m.t - EAT_BITE - 0.1 - 0.06 * i.to_f32()
+            if d > 0.0 && d < 0.45 { ring_px(p, gw, gh, m.x - 10.0 + 20.0 * hash_u32(i), m.y - 8.0 + 16.0 * hash_u32(i + 9), 1.0 + 7.0 * d, 1.5 - 2.6 * d, 0.0, 1, false) }
+        }
+    }
+}
+
+/// One lid closing and opening again around `at`.
+fn blink(d: f32, at: f32) -> f32 {
+    let q = (d - at) / 0.06
+    1.0 - std.f32.exp(-q * q)
+}
+
+/// Two huge eyes. They dart, tremble, blink out of step, and start at every big drop.
+pub fn draw_eyes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    let d = since_eyes(w)
+    if d >= EYES_DUR || w.dead != 0 { return }
+    let scare: f32 = 0.0
+    for i in 0..MAX_SPLASHES {
+        let s = w.splashes[i]
+        if s.active != 0 && s.big != 0 { scare = std.f32.max(scare, 1.0 - s.age / 0.45) }
+    }
+    let ki = std.f32.floor(d * JERKS).to_i32()
+    let shake = 1.0 + 2.5 * scare
+    for side in 0..2i32 {
+        let lag = 0.07 * side.to_f32()
+        let sign: f32 = if side == 0 { -1.0 } else { 1.0 }
+        let twitch = 1.0 + 0.16 * std.f32.sin(d * 31.0 + sign) * hash_u32(ki / 3 + side * 9)
+        let open = ease_back((d - lag) / 0.3) * (1.0 - ease_out((d - EYES_DUR + 0.35 - lag) / 0.3))
+            * blink(d, 0.95 + lag) * blink(d, 1.17 + lag) * blink(d, 2.2 - lag * 1.6) * twitch * (1.0 + 0.45 * scare)
+        if open < 0.05 { continue }
+        let cx = W.to_f32() * 0.5 + sign * 27.0 + (hash_u32(ki * 3 + side) - 0.5) * 2.0 * shake
+        let cy = eyes_y(w) + (hash_u32(ki * 5 + side + 70) - 0.5) * 2.0 * shake + 1.5 * std.f32.sin(d * 5.0 + sign)
+        let look_x = w.eye_x * 8.0 + (hash_u32(ki + 31) - 0.5) * 1.6 * shake
+        let look_y = w.eye_y * 3.0 * open + (hash_u32(ki + 57) - 0.5) * 1.6 * shake
+        let hole = 4.4 - 1.8 * scare + 0.5 * std.f32.sin(d * 13.0)
+        for dx in -18..=18i32 {
+            let u = dx.to_f32() / 17.0
+            let edge = 9.0 * open * (1.0 - u * u) + hash_u32(dx / 3 + ki * 19 + side * 40 + 90) * 1.6 - 0.8
+            for dy in -14..=13i32 {
+                let v = dy.to_f32()
+                let far = std.f32.hypot(dx.to_f32() - look_x, v - look_y)
+                let glint = std.f32.hypot(dx.to_f32() - look_x + 1.6, v - look_y + 1.6) < 1.1
+                if v.abs() < edge && (far > hole || glint) { plot_px(p, gw, gh, cx + dx.to_f32(), cy + v) }
+                // the brow, lower towards the nose
+                let brow = -edge - 3.0 - u * sign * 2.5
+                if u.abs() < 0.85 && v <= brow && v > brow - 1.5 { plot_px(p, gw, gh, cx + dx.to_f32(), cy + v) }
+            }
+        }
+    }
+}

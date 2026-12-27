@@ -38,6 +38,9 @@ pub fn new_run(mut w: World) {
     w.beat = 1.0
     w.ghost = 0
     w.ghost_t = 0.0
+    w.meals = [no_spot(); 2]
+    w.plumes = [no_spot(); 2]
+    w.eye_k = 0
     w.has_token = 0
     for i in 0..MAX_DROPS { w.drops[i].active = 0 }
     for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }
@@ -52,11 +55,11 @@ pub fn new_run(mut w: World) {
 pub fn add_splash(mut w: World, x: f32, y: f32, big: u32, seed: u32) {
     for i in 0..MAX_SPLASHES {
         if w.splashes[i].active == 0 {
-            w.splashes[i] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed }
+            w.splashes[i] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
             return
         }
     }
-    w.splashes[0] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed }
+    w.splashes[0] = Splash { active: 1, x: x, y: y, age: 0.0, big: big, seed: seed, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
 }
 
 pub fn add_wake(mut w: World, x: f32, y: f32) {
@@ -108,7 +111,9 @@ pub fn spawn_drop(mut w: World) {
 pub fn splash_impact(mut w: World, x: f32, y: f32, big: u32, seed: u32, harmless: bool) -> bool {
     add_splash(mut w, x, y, big, seed)
     drop_sound(mut w, big, x)
+    let before = count_alive_enemies(w)
     drop_hits_enemies(mut w, x, y, big)
+    if count_alive_enemies(w) < before { add_plume(mut w, x, y) }
     if harmless { return false }
     let d = std.f32.hypot(w.fish.x - x, w.fish.y - y)
     let hit_r = if big != 0 { 6.0 } else { 3.5 }
@@ -284,6 +289,8 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
     }
 
     update_enemies(mut w, dt)
+    tick_depths(mut w, dt)
+    tick_tricks(mut w, dt)
 
     for i in 0..MAX_DROPS {
         if w.drops[i].active != 0 {

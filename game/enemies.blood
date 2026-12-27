@@ -50,7 +50,7 @@ fn count_alive_kind(w: World, kind: u32) -> u32 {
     n
 }
 
-fn count_alive_enemies(w: World) -> u32 {
+pub fn count_alive_enemies(w: World) -> u32 {
     let n: u32 = 0
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
@@ -142,6 +142,7 @@ pub fn kill_enemy(mut w: World, idx: u64) {
     w.enemies[idx].dead_t = 0.0
     let pan = w.enemies[idx].x / W.to_f32() - 0.5
     push_sfx(mut w, SFX_KILL, 1.0, pan)
+    feed(mut w, w.enemies[idx].x, w.enemies[idx].y, w.enemies[idx].kind)
 }
 
 pub fn kill_school_member(mut w: World, enemy_idx: u64, member_idx: u64) {
@@ -159,6 +160,7 @@ pub fn kill_school_member(mut w: World, enemy_idx: u64, member_idx: u64) {
     if !any_alive {
         w.enemies[enemy_idx].dead = 1
         w.enemies[enemy_idx].dead_t = 0.0
+        feed(mut w, w.school_fish[m].x, w.school_fish[m].y, KIND_SCHOOL)
     }
 }
 
@@ -285,6 +287,10 @@ fn update_puffer(mut w: World, idx: u64, dt: f32) {
         }
     } else {
         steer_enemy(mut e, 0.0, dt)
+        for i in 0..3u32 { // it lets its air out
+            let at = 1.1 + 0.09 * i.to_f32()
+            if e.st >= at && e.st - dt < at { push_sfx(mut w, SFX_POP, 0.6 - 0.15 * i.to_f32(), e.x / W.to_f32() - 0.5) }
+        }
         if e.st > 1.4 {
             e.state = STATE_SWIM
             e.st = 0.0

@@ -7,17 +7,20 @@ pub const ARRIVE: f32 = 0.5
 pub const HOLD_DUR: f32 = 0.16
 pub const LUNGE_REACH: i32 = 64
 
-/// A run opens with one big drop; the clock starts when it lands and you come out of it.
+/// After a death, that death first runs backwards. A run opens with one big drop; the clock starts when it lands and you come out of it.
 pub fn start_run(mut w: World) {
+    let again = w.mode == MODE_BOARD && w.bones_ms != 0 && w.last_ms != 0
     new_run(mut w)
-    w.arrive_t = 0.0
+    w.arrive_t = if again { -REWIND } else { 0.0 }
     go_mode(mut w, MODE_PLAY)
+    if again { w.mode_t = FADE_IN }
 }
 
 /// True while the opening drop is still falling.
 pub fn arriving(mut w: World, inp: Input, dt: f32) -> bool {
     if w.arrive_t >= 99.0 { return false }
     w.arrive_t = w.arrive_t + dt
+    if w.arrive_t >= -0.35 && w.arrive_t - dt < -0.35 { push_sfx(mut w, SFX_STAR, 1.0, w.bones_x / W.to_f32() - 0.5) }
     if w.arrive_t >= ARRIVE {
         if w.arrive_t - dt < ARRIVE {
             add_splash(mut w, w.fish.x, w.fish.y, 1, 5)
@@ -37,7 +40,7 @@ pub fn draw_arrival(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     let x = w.fish.x
     let y = w.fish.y
     let u = w.arrive_t / ARRIVE
-    if u < 1.0 {
+    if u >= 0.0 && u < 1.0 {
         disc_px(p, gw, gh, x, y, 9.0, 0.06 + 0.8 * u * u)
         ring_px(p, gw, gh, x, y, 9.0 + 34.0 * (1.0 - u), 0.4 + 0.8 * u, 0.1, 3, false)
         ring_px(p, gw, gh, x, y, 9.0 + 20.0 * (1.0 - u), 0.2 + 0.8 * u, 0.3, 8, false)
@@ -216,7 +219,7 @@ pub fn leave_bones(mut w: World, x: f32, y: f32, ms: u32) {
 }
 
 pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    if w.bones_ms == 0 { return }
+    if w.bones_ms == 0 || (w.mode == MODE_PLAY && w.arrive_t < 0.0) { return }
     let at = ripple_push(w, w.bones_x, w.bones_y)
     let a = 0.35 + (at.y - w.bones_y) * 0.12 + 0.05 * std.f32.sin(w.clock_t * 2.0)
     let c = std.f32.cos(a)

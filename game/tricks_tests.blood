@@ -1,0 +1,91 @@
+namespace game
+
+fn still_pond() -> World {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.arrive_t = 99.0
+    w.run_time = 5.0
+    w.spawn_acc = -100.0
+    w.enemy_t = 100.0
+    w
+}
+
+fn grown(kind: u32, x: f32, y: f32) -> Enemy {
+    let e = empty_enemy()
+    e.active = 1
+    e.kind = kind
+    e.age = 5.0
+    e.x = x
+    e.y = y
+    e
+}
+
+test "a drop that kills feeds the eater and raises a plume, an empty one does neither" {
+    let w = still_pond()
+    let hit = splash_impact(mut w, 40.0, 60.0, 0, 1, false)
+    assert !hit && w.plumes[0].t > 90.0 && w.plumes[1].t > 90.0 && w.meals[0].t > 90.0
+    w.enemies[0] = grown(KIND_HUNTER, 40.0, 60.0)
+    let hit2 = splash_impact(mut w, 40.0, 60.0, 0, 1, false)
+    assert !hit2 && w.enemies[0].dead == 1
+    assert std.f32.min(w.plumes[0].t, w.plumes[1].t) == 0.0
+    assert w.meals[0].t == 0.0 && w.meals[0].x == 40.0
+}
+
+test "two bodies in one place are one meal" {
+    let w = still_pond()
+    feed(mut w, 50.0, 50.0, KIND_HUNTER)
+    feed(mut w, 60.0, 50.0, KIND_PUFFER)
+    assert w.meals[1].t > 90.0
+    feed(mut w, 150.0, 50.0, KIND_PUFFER)
+    assert w.meals[1].t == 0.0
+}
+
+test "play again rewinds first, and the clock waits; the first run does not" {
+    let w = still_pond()
+    start_run(mut w)
+    assert w.arrive_t == 0.0
+    w.mode = MODE_BOARD
+    w.last_ms = 9000
+    leave_bones(mut w, 50.0, 60.0, 9000)
+    start_run(mut w)
+    assert w.arrive_t == -REWIND
+    for i in 0..60u32 { step(mut w, STILL) }
+    assert w.arrive_t < ARRIVE && w.run_time == 0.0
+    for i in 0..10u32 { step(mut w, STILL) }
+    assert w.run_time > 0.0
+}
+
+test "a ring is cut only by a fish at speed" {
+    let w = still_pond()
+    add_splash(mut w, w.fish.x + 8.0, w.fish.y, 0, 1)
+    w.splashes[0].age = 0.16
+    tick_tricks(mut w, 0.02)
+    assert w.splashes[0].cut_t == 0.0
+    w.fish.vx = 80.0
+    tick_tricks(mut w, 0.02)
+    assert w.splashes[0].cut_t > 0.0
+}
+
+test "a wave lifts the fish where it passes, and only a big one" {
+    let w = still_pond()
+    add_splash(mut w, 90.0, 100.0, 0, 1)
+    w.splashes[0].age = 0.7
+    assert lift(w, 90.0, 118.0) == 0.0
+    w.splashes[0].big = 1
+    assert lift(w, 90.0, 118.0) > 0.4 && lift(w, 90.0, 170.0) == 0.0
+}
+
+test "the eyes look at the fish" {
+    let w = still_pond()
+    w.run_time = 7.0
+    w.fish.x = 170.0
+    w.fish.y = 78.0
+    let right: u32 = 0
+    for i in 0..100u32 {
+        w.run_time = w.run_time + 0.02
+        tick_depths(mut w, 0.02)
+        if w.eye_x > 0.9 { right = right + 1 }
+    }
+    assert right > 50
+}

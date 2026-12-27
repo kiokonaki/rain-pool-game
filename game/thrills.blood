@@ -119,6 +119,7 @@ pub fn draw_streak(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, d: Drop) needs { std
 /// Everything under the surface, in grey: the ghost of your best run, and enemies on their way up.
 /// It is painted first, on an empty grid, so all else covers it.
 pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    draw_eaters(p, gw, gh, w)
     if w.ghost != 0 && w.ghost_t < 0.9 {
         let g = w.fish
         g.x = w.ghost_x
@@ -144,7 +145,8 @@ pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
             }
         }
     }
-    for i in 0..(gw * gh) { if p.read_at(i * 4) != 0 { p.write_at(i * 4, 2) } }
+    draw_eyes(p, gw, gh, w)
+    for i in 0..(gw * gh) { if p.read_at(i * 4) == 1 { p.write_at(i * 4, INK_DEEP) } }
 }
 
 /// Bubbles over a rising enemy, the ring as it breaks the surface, and the ghost going under.
@@ -171,7 +173,7 @@ pub fn draw_rising(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
 
 /// Stars around a hunter that missed, for as long as it rests.
 pub fn draw_stars(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.Unsafe } {
-    if e.kind != KIND_HUNTER || e.dead != 0 || e.state != STATE_REST || e.st < 0.2 { return }
+    if e.kind != KIND_HUNTER || e.dead != 0 || e.state != STATE_REST || e.st < 0.4 { return }
     for i in 0..3i32 {
         let a = e.st * 6.0 + i.to_f32() * std.f32.TAU / 3.0
         let x = e.x + std.f32.cos(a) * 12.0
@@ -184,7 +186,7 @@ pub fn draw_stars(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std
 /// One full turn as it skids out of a miss.
 pub fn dizzy(e: Enemy) -> f32 {
     if e.state != STATE_REST || e.dead != 0 { return 0.0 }
-    ease_out(e.st / 0.6) * std.f32.TAU
+    ease_out((e.st - 0.3) / 0.5) * std.f32.TAU // after the bite
 }
 
 /// Where the best run was at this moment: 0 no ghost, 1 swimming, 2 it sank here.

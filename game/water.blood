@@ -7,7 +7,7 @@ pub const BIG_H: u32 = 720
 
 // The surface is a sheet of real waves, one height per game pixel. The page keeps it between
 // frames, all zeros at first: the heights, their speeds, then WATER_CLOCK and the ages of
-// what makes waves: the splashes, then a hard turn and a slap on the edge.
+// what makes waves: the splashes, a hard turn, a slap on the edge, two beads, two bites, a rewind.
 const CELLS: u64 = 43200
 const WATER_CLOCK: u64 = 86400
 const WATER_AGES: u64 = 86401
@@ -132,6 +132,16 @@ fn stir(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
             press(water, w.slap_x + (if w.slap_side > 1 { along } else { 0.0 }), w.slap_y + (if w.slap_side > 1 { 0.0 } else { along }), 4.0, 1.7 * std.f32.exp(-q * q))
         }
     }
+    for i in 0..2u64 {
+        let b = w.plumes[i]
+        if fresh_wave(water, 34 + i, if b.t >= BEAD_LANDS { b.t - BEAD_LANDS } else { 99.0 }) { press(water, b.x, b.y, 4.0, 2.8) }
+        let m = w.meals[i]
+        if fresh_wave(water, 36 + i, if m.t >= EAT_BITE { m.t - EAT_BITE } else { 99.0 }) { press(water, m.x, m.y, 5.0, 1.8) }
+    }
+    // waves have no memory of which way time runs: turn their speeds round and they go home
+    if fresh_wave(water, 38, if w.mode == MODE_PLAY && w.arrive_t < 0.0 { w.arrive_t + REWIND } else { 99.0 }) {
+        for i in CELLS..(CELLS * 2) { water.write_at(i, -water.read_at(i)) }
+    }
     let then = water.read_at(WATER_CLOCK)
     if w.clock_t - then > 0.1 || w.clock_t < then { then = w.clock_t - WATER_TICK }
     while then + WATER_TICK <= w.clock_t + 0.0001 {
@@ -152,7 +162,8 @@ fn calm_spot(p: std.ffi.MutPtr<u8>, x: i32, y: i32) -> bool needs { std.Unsafe }
             let ax = x + dx
             let ay = y + dy
             if ax < 0 || ay < 0 || ax >= W.to_i32() || ay >= H.to_i32() { continue }
-            if p.read_at((ay.to_u64() * W.to_u64() + ax.to_u64()) * 4) != 0 { return false }
+            let v = p.read_at((ay.to_u64() * W.to_u64() + ax.to_u64()) * 4)
+            if v != 0 && v != DARK { return false } // the eater is deeper than the waves
         }
     }
     true
