@@ -130,7 +130,6 @@ pub fn stage(state_addr: u32, id: u32, n: u32) {
             }
             _ => {}
         }
-        w.scene = id
         if id < 39 { w.fish.swim.was = w.fish.ang }
         st.write(move w)
     }

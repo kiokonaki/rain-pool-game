@@ -1,0 +1,23 @@
+namespace game
+
+test "whatever the seed, a rising enemy ends where it will surface and never strays far" {
+    for n in 0..60u32 {
+        let e = empty_enemy()
+        e.wits = n.to_f32() / 60.0
+        e.flank = if n % 2 == 0 { 1.0 } else { -1.0 }
+        for k in 0..=40u32 {
+            let u = k.to_f32() / 40.0
+            let (x, y) = rise_path(e, u)
+            assert std.f32.hypot(x, y) <= 7.5
+            if u >= 0.75 { assert std.f32.hypot(x, y) < 0.01 }
+        }
+    }
+}
+
+test "a body on springs stays a body, however wildly it is steered" {
+    let s = still()
+    for i in 0..3000u32 {
+        tick_swim(mut s, hash_u32(i.to_i32()) * std.f32.TAU, 1.5, 0.0, 7, 0.05)
+        assert s.bend.abs() < 4.0 && s.tip.abs() < 6.0 && s.fin >= 0.0 && s.fin <= 1.0
+    }
+}
