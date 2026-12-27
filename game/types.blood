@@ -90,6 +90,7 @@ pub struct Spot {
     t: f32
     kind: u32
     look: u32 // which eater comes
+    seed: i32 // and how it behaves this time
 }
 
 @derive(Copy, Eq)
@@ -336,7 +337,7 @@ pub fn drop_sound(mut w: World, big: u32, x: f32) {
 
 pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
 pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } }
-pub fn no_spot() -> Spot { Spot { x: 0.0, y: 0.0, t: 99.0, kind: 0, look: 0 } }
+pub fn no_spot() -> Spot { Spot { x: 0.0, y: 0.0, t: 99.0, kind: 0, look: 0, seed: 0 } }
 pub fn empty_wake() -> Wake { Wake { active: 0, x: 0.0, y: 0.0, age: 0.0 } }
 pub fn empty_sf() -> SchoolFish { SchoolFish { dead: 1, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, dead_t: 0.0 } }
 pub fn empty_pt() -> Pt { Pt { x: 0.0, y: 0.0 } }

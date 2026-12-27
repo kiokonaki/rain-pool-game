@@ -38,7 +38,7 @@ pub fn draw_shadows(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
 
 pub fn add_plume(mut w: World, x: f32, y: f32) {
     let at: u64 = if w.plumes[0].t > w.plumes[1].t { 0 } else { 1 }
-    w.plumes[at] = Spot { x: x, y: y, t: 0.0, kind: 0, look: 0 }
+    w.plumes[at] = Spot { x: x, y: y, t: 0.0, kind: 0, look: 0, seed: 0 }
 }
 
 /// Runs on pond time: the plumes, the rings you cut, and the sigh of the last bubble.

@@ -104,22 +104,61 @@ test "every meal brings another eater, and all of them turn up" {
     assert seen == (1u32 << LOOKS) - 1
 }
 
-test "every eater comes from nothing, moves without a jump, and leaves nothing" {
-    for look in 0..LOOKS {
-        let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: look }
-        let was = eater_pose(m, 0.0)
-        assert was.ink < 0.05
-        for i in 1..210i32 {
-            let d = i.to_f32() / 60.0
-            let o = eater_pose(m, d)
-            let bite = (d - BITE).abs() < 0.12 // the one moment that may hit hard
-            assert bite || (std.f32.hypot(o.x - was.x, o.y - was.y) < 4.0 && (o.size - was.size).abs() < 3.0 && (o.ang - was.ang).abs() < 0.35 && (o.gape - was.gape).abs() < 0.2)
-            was = o
+/// The biggest step between two frames away from the bite, as parts of what is allowed. Over 1 is a jump.
+fn worst_step(mut w: World, m0: Spot) -> f32 {
+    let m = m0
+    w.fish.x = 40.0
+    let worst: f32 = 0.0
+    let was = eater_pose(m, sense(w, m), 0.0)
+    assert was.ink < 0.05
+    for i in 1..240i32 {
+        let real = i.to_f32() / 60.0
+        w.fish.x = 40.0 + 25.0 * real // it swims right past, and a big drop lands beside them
+        w.splashes[0].active = if real > 0.8 && real < 2.0 { 1 } else { 0 }
+        w.splashes[0].age = real - 0.8
+        let l = sense(w, m)
+        let d = clock(l, real)
+        let o = eater_pose(m, l, d)
+        if (real - BITE).abs() >= 0.2 {
+            worst = std.f32.max(worst, std.f32.hypot(o.x - was.x, o.y - was.y) / 5.0)
+            worst = std.f32.max(worst, (o.size - was.size).abs() / 4.0)
+            worst = std.f32.max(worst, (o.ang - was.ang).abs() * std.f32.min(1.0, o.ink * 2.0) / 0.4)
+            worst = std.f32.max(worst, (o.gape - was.gape).abs() / 0.25)
         }
-        for i in 0..100i32 {
-            let u = (i % 10).to_f32() * 0.3 - 1.35
-            let v = (i / 10).to_f32() * 0.3 - 1.35
-            assert was.ink < 0.05 || !in_eater(look, u, v, was.gape, 3.5)
+        was = o
+    }
+    worst
+}
+
+test "whatever the dice say, an eater never jumps, bites on time and leaves nothing behind" {
+    let w = still_pond()
+    w.fish.y = 100.0
+    w.splashes[0] = Splash { active: 0, x: 105.0, y: 112.0, age: 0.0, big: 1, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
+    for look in 0..LOOKS {
+        for n in 0..24i32 {
+            let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: look, seed: n * 7717 + 13 }
+            assert worst_step(mut w, m) < 1.0
+            let l = life(m.seed)
+            assert (clock(l, BITE) - BITE).abs() < 0.001 && left(clock(l, EAT_END - STIR - 0.02)) >= 1.0
+            let end = eater_pose(m, l, 9.0)
+            for i in 0..100i32 {
+                let u = (i % 10).to_f32() * 0.3 - 1.35
+                let v = (i / 10).to_f32() * 0.3 - 1.35
+                assert end.ink < 0.05 || !in_eater(look, u, v, end.gape, 9.0, l)
+            }
         }
     }
+}
+
+test "no two meals are alike, and the same dice give the same meal" {
+    let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: 0, seed: 5 }
+    let one = eater_pose(m, life(5), 1.0)
+    assert one == eater_pose(m, life(5), 1.0)
+    for n in 6..60i32 { assert one != eater_pose(m, life(n), 1.0) }
+    let w = still_pond()
+    feed(mut w, 50.0, 50.0, KIND_HUNTER)
+    let first = w.meals[0].seed
+    w.meals[0] = no_spot()
+    feed(mut w, 50.0, 50.0, KIND_HUNTER)
+    assert w.meals[0].seed != first
 }
