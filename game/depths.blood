@@ -1,10 +1,13 @@
 namespace game
 
 // What lives under the pond: the eater that takes the dead, and the eyes. Only looks: neither can
-// touch anything. They move in jerks, 14 a second, with shaking edges, like drawings by hand.
+// touch anything. The eyes move in jerks, 14 a second, like drawings by hand; the eater
+// moves smoothly, from one strong pose to the next.
 
+const STIR: f32 = 0.45 // the plume goes first
+const BITE: f32 = 1.2
 pub const EAT_BITE: f32 = 1.65
-const EAT_END: f32 = 3.0
+const EAT_END: f32 = 3.2
 const JERKS: f32 = 14.0
 const EYES_FIRST: f32 = 6.5 // then every 30 s, clear of the big tens and the lightning
 const EYES_DUR: f32 = 3.2
@@ -51,42 +54,105 @@ fn eyes_y(w: World) -> f32 {
     if (std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() & 1) == 0 { 78.0 } else { 172.0 }
 }
 
-fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
-    let d = m.t - 0.6 // the plume goes first
-    if d < 0.0 || m.t >= EAT_END { return }
-    let k = std.f32.floor(d * JERKS)
-    let ki = k.to_i32()
-    let t = k / JERKS
-    let sink = std.f32.clamp((t - 1.35) / 0.95, 0.0, 1.0)
-    let up = if t < 1.05 { ease_out(t / 0.85) } else { 1.0 - sink * std.f32.sqrt(sink) }
-    let size = 25.0 * (0.12 + 0.88 * up + (if t < 1.05 { 0.1 * std.f32.sin(t * 16.0) * up } else { 0.0 }))
-    let g = if t < 0.45 { 0.12 } else if t < 1.0 { ease_out((t - 0.45) / 0.4) * (1.0 + 0.08 * std.f32.sin(t * 40.0)) } else { std.f32.max(0.0, 1.0 - (t - 1.0) / 0.1) }
-    let gulp = if t > 1.1 && t < 1.5 { 0.16 * std.f32.sin((t - 1.1) * 40.0) * std.f32.exp((1.1 - t) * 5.0) } else { 0.0 }
-    let a = 0.24 * std.f32.sin(t * 8.5) + 0.1 * std.f32.sin(t * 21.0)
-    let c = std.f32.cos(a)
-    let s = std.f32.sin(a)
-    let x = m.x + 3.5 * std.f32.sin(t * 6.3) * (1.0 - up * 0.4) + hash_u32(ki) * 1.4 - 0.7
-    let y = m.y + 2.5 * std.f32.cos(t * 7.7) + hash_u32(ki + 50) * 1.4 - 0.7
-    let r = std.f32.ceil(size * 2.1).to_i32()
-    let x0 = std.f32.floor(x).to_i32()
-    let y0 = std.f32.floor(y).to_i32()
+/// How the eater holds itself at one moment.
+@derive(Copy, Eq)
+struct Pose {
+    x: f32
+    y: f32
+    size: f32
+    ang: f32
+    gape: f32
+    tall: f32 // stretched along its own length when over 1
+    ink: f32
+}
+
+/// The act: it circles far below, surges up, opens, draws back, snaps, shakes and chews its meal,
+/// then swells once more and dives. `d` is seconds since it stirred; the bite is at BITE.
+fn eater_pose(m: Spot, d: f32) -> Pose {
+    // by look: turns while rising, how hard it shakes the meal, chews, turns while diving
+    let spins: [f32; 12] = [2.6, 0.3, 1.6, 2.2, -0.5, 0.2, 0.3, -0.5, 2.8, -2.4, 0.4, 1.8]
+    let shakes: [f32; 12] = [0.12, 0.2, 0.3, 0.16, 0.42, 0.16, 0.08, 0.26, 0.12, 0.5, 0.36, 0.7]
+    let chews: [f32; 12] = [3.0, 2.0, 1.0, 2.0, 2.0, 3.0, 1.0, 4.0, 2.0, 1.0, 3.0, 4.0]
+    let k = m.look.to_u64()
+    let way: f32 = if hash_u32(m.x.to_i32() * 7 + m.y.to_i32()) > 0.5 { 1.0 } else { -1.0 }
+    let rise = std.f32.clamp((d - 0.3) / 0.5, 0.0, 1.0)
+    let home = smoothstep(0.1, 0.85, d)
+    let q = d - BITE
+    let dive = std.f32.clamp((q - 0.8) / 0.75, 0.0, 1.0)
+    let down = dive * dive * (2.4 * dive - 1.4) // it swells a little before it goes
+    let size = (0.16 + 0.12 * smoothstep(0.0, 0.3, d)) * (1.0 - rise) + rise * (0.3 + 0.7 * ease_back(rise))
+    let tall = 1.0 + 0.24 * std.f32.sin(rise * std.f32.PI)
+    let gape = 0.1 + 0.95 * ease_back((d - 0.55) / 0.35) + 0.05 * std.f32.sin(d * 31.0) * rise
+    let ang = (1.0 - home) * spins[k] * way + 0.13 * std.f32.sin(d * 5.2 + way) + 0.05 * std.f32.sin(d * 12.7)
+    if q < 0.0 {
+        let back = smoothstep(BITE - 0.26, BITE - 0.1, d)
+        let snap = std.f32.clamp((q + 0.08) / 0.08, 0.0, 1.0)
+        size = size * (1.0 + 0.025 * std.f32.sin(d * 14.0)) - 0.13 * back + 0.33 * snap * snap
+        gape = (gape + 0.12 * back) * (1.0 - snap * snap)
+        tall = tall - 0.1 * back + 0.26 * snap
+    } else {
+        let ring = std.f32.exp(-q * 7.0) * std.f32.cos(q * 27.0)
+        let chewing = std.f32.clamp((q - 0.14) / 0.08, 0.0, 1.0) * std.f32.clamp((0.74 - q) / 0.08, 0.0, 1.0)
+        let jaw = std.f32.sin((q - 0.14) / 0.6 * std.f32.PI * chews[k]).abs()
+        size = (1.0 + 0.2 * ring) * (1.0 + 0.05 * jaw * chewing) * (1.0 - 0.9 * down)
+        gape = 0.3 * jaw * chewing
+        tall = 1.0 + 0.16 * ring - 0.09 * jaw * chewing + 0.3 * std.f32.sin(dive * std.f32.PI)
+        ang = ang + shakes[k] * std.f32.sin(q * 24.0) * std.f32.exp(-q * 2.6) + way * down * (0.5 + spins[k].abs() * 0.6)
+    }
+    let orbit = 21.0 * (1.0 - home) + 20.0 * std.f32.max(0.0, down)
+    let turn = way * (d * 6.0 + 1.0)
+    Pose {
+        x: m.x + std.f32.cos(turn) * orbit + 1.6 * std.f32.sin(d * 6.3),
+        y: m.y + std.f32.sin(turn) * orbit * 0.7 + 1.4 * std.f32.cos(d * 7.7) + 5.0 * (1.0 - rise),
+        size: 26.0 * size,
+        ang: ang,
+        gape: std.f32.clamp(gape, 0.0, 1.15),
+        tall: tall,
+        ink: 0.3 + 1.1 * (if q < 0.0 { rise } else { 1.0 - 1.1 * dive * dive }),
+    }
+}
+
+fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, o: Pose, t: f32, thin: f32) needs { std.Unsafe } {
+    let c = std.f32.cos(o.ang)
+    let s = std.f32.sin(o.ang)
+    let r = std.f32.ceil(o.size * 2.2).to_i32()
+    let x0 = std.f32.floor(o.x).to_i32()
+    let y0 = std.f32.floor(o.y).to_i32()
     for py in std.num.max(0i32, y0 - r)..std.num.min(gh.to_i32(), y0 + r) {
         for px in std.num.max(0i32, x0 - r)..std.num.min(gw.to_i32(), x0 + r) {
-            if 0.15 + 1.3 * up <= bayer(px, py) { continue }
-            let n = hash_u32(px / 4 * 31 + py / 4 * 77 + ki * 13) * 1.5 - 0.75
-            let e = (px.to_f32() + 0.5 + n - x) / size / (1.0 + gulp)
-            let f = (py.to_f32() + 0.5 - n - y) / size / (1.0 - gulp)
-            if in_eater(m.look, e * c + f * s, f * c - e * s, g, t) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
+            if o.ink * thin <= bayer(px, py) { continue }
+            let n = 0.5 * std.f32.sin(px.to_f32() * 0.45 + py.to_f32() * 0.3 + t * 12.0) // water bends its edges
+            let e = (px.to_f32() + 0.5 + n - o.x) / o.size * std.f32.sqrt(o.tall)
+            let f = (py.to_f32() + 0.5 - n - o.y) / o.size * std.f32.sqrt(o.tall)
+            if in_eater(look, e * c + f * s, (f * c - e * s) / o.tall, o.gape, t) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
         }
     }
 }
 
-/// The body on its way down, until the bite.
+fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
+    let d = m.t - STIR
+    if d < 0.0 || m.t >= EAT_END { return }
+    // where it was a moment ago, thinned out: a trail behind every quick move
+    // (never while it hovers: that would fill its eyes and teeth)
+    let quick = d < 0.75 || (d - BITE).abs() < 0.07 || d > BITE + 0.9
+    for i in 1..3i32 {
+        if !quick { break }
+        let back = d - 0.04 * i.to_f32()
+        if back > 0.0 { draw_pose(p, gw, gh, m.look, eater_pose(m, back), back, 0.5 - 0.17 * i.to_f32()) }
+    }
+    draw_pose(p, gw, gh, m.look, eater_pose(m, d), d, 1.0)
+}
+
+/// The body on its way down. It trembles as the mouth opens, and is sucked in at the bite.
 fn draw_body(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
-    if m.t >= EAT_BITE { return }
+    if m.t >= EAT_BITE + 0.03 { return }
     let u = m.t / EAT_BITE
-    let f = Fish { x: m.x + 1.5 * std.f32.sin(m.t * 9.0), y: m.y + 1.5 * u, vx: 0.0, vy: 0.0, ang: 2.6 + u * 2.0 }
-    draw_fish_ink(p, gw, gh, f, 0.0, 1.1, 1.8 - 0.8 * u, if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
+    let fear = smoothstep(EAT_BITE - 0.7, EAT_BITE - 0.1, m.t)
+    let pull = std.f32.clamp((m.t - EAT_BITE + 0.14) / 0.14, 0.0, 1.0)
+    let x = m.x + 1.5 * std.f32.sin(m.t * 9.0) + 1.3 * fear * std.f32.sin(m.t * 71.0)
+    let y = m.y + 1.5 * u + 1.0 * fear * std.f32.cos(m.t * 57.0)
+    let f = Fish { x: x, y: y, vx: 0.0, vy: 0.0, ang: 2.6 + u * 2.0 + pull * 2.5 }
+    draw_fish_ink(p, gw, gh, f, m.t * fear, 1.1, (1.8 - 0.6 * u) * (1.0 - 0.6 * pull), if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
 }
 
 pub fn draw_eaters(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
@@ -94,13 +160,28 @@ pub fn draw_eaters(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     for i in 0..2u64 { draw_body(p, gw, gh, w.meals[i]) }
 }
 
-/// Bubbles where the eater went down.
+/// Bubbles ahead of the eater as it surges, crumbs and more bubbles after the bite.
 pub fn draw_burps(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for j in 0..2u64 {
         let m = w.meals[j]
-        for i in 0..8i32 {
-            let d = m.t - EAT_BITE - 0.1 - 0.06 * i.to_f32()
-            if d > 0.0 && d < 0.45 { ring_px(p, gw, gh, m.x - 10.0 + 20.0 * hash_u32(i), m.y - 8.0 + 16.0 * hash_u32(i + 9), 1.0 + 7.0 * d, 1.5 - 2.6 * d, 0.0, 1, false) }
+        if m.t >= EAT_END { continue }
+        for i in 0..14i32 {
+            let early = i < 5
+            let d = m.t - (if early { STIR + 0.4 + 0.07 * i.to_f32() } else { EAT_BITE + 0.1 + 0.09 * (i - 5).to_f32() })
+            if d <= 0.0 || d >= 0.45 { continue }
+            let wide: f32 = if early { 32.0 } else { 20.0 }
+            let x = m.x + wide * (hash_u32(i) - 0.5) + 1.5 * std.f32.sin(d * 14.0 + i.to_f32())
+            ring_px(p, gw, gh, x, m.y + wide * 0.8 * (hash_u32(i + 9) - 0.5) - 14.0 * d, 1.0 + 6.0 * d, 1.5 - 2.6 * d, 0.0, 1, false)
+        }
+        let q = m.t - EAT_BITE
+        if q < 0.0 || q > 0.5 { continue }
+        for i in 0..9i32 {
+            let a = i.to_f32() * 0.698 + hash_u32(i + 3)
+            let r = 6.0 + (12.0 + 16.0 * hash_u32(i + 21)) * ease_out(q / 0.45)
+            let big: i32 = if q < 0.25 { 1 } else { 0 }
+            for y in 0..=big {
+                for x in 0..=big { plot_ink(p, gw, gh, m.x + std.f32.cos(a) * r + x.to_f32(), m.y + std.f32.sin(a) * r + y.to_f32(), INK_DEEP) }
+            }
         }
     }
 }

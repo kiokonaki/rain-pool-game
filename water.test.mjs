@@ -16,7 +16,7 @@ test("swimming makes grey waves that stay bounded, and only deep things are the 
     e.compose(st, px, big, water);
     if (i % 60 === 0) for (const v of new Uint32Array(e.memory.buffer, big, 540 * 720)) seen.set(v, (seen.get(v) || 0) + 1);
   }
-  const inks = [...seen.keys()].filter((v) => v !== 0xff333333); // the eater, which comes only when something died
+  const inks = [...seen.keys()].filter((v) => v !== 0xff282828); // the eater, which comes only when something died
   assert.deepEqual(inks.sort((a, b) => a - b), [0xff000000, 0xff444444, 0xff6a6a6a, 0xffffffff]);
   for (const h of new Float32Array(e.memory.buffer, water, 43200)) assert.ok(Math.abs(h) < 30, `wave height ${h}`);
 });

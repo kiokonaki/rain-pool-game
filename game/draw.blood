@@ -1,7 +1,7 @@
 namespace game
 
 pub const DEEP: u8 = 106 // the grey of what swims under the surface
-pub const DARK: u8 = 51 // and of the eater, a step darker than the waves
+pub const DARK: u8 = 40 // and of the eater, a step darker than the waves
 
 fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, t: f32) needs { std.Unsafe } {
     let wf = gw.to_f32()

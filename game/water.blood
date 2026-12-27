@@ -136,7 +136,7 @@ fn stir(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
         let b = w.plumes[i]
         if fresh_wave(water, 34 + i, if b.t >= BEAD_LANDS { b.t - BEAD_LANDS } else { 99.0 }) { press(water, b.x, b.y, 4.0, 2.8) }
         let m = w.meals[i]
-        if fresh_wave(water, 36 + i, if m.t >= EAT_BITE { m.t - EAT_BITE } else { 99.0 }) { press(water, m.x, m.y, 5.0, 1.8) }
+        if fresh_wave(water, 36 + i, if m.t >= EAT_BITE { m.t - EAT_BITE } else { 99.0 }) { press(water, m.x, m.y, 5.0, 1.3) }
     }
     // waves have no memory of which way time runs: turn their speeds round and they go home
     if fresh_wave(water, 38, if w.mode == MODE_PLAY && w.arrive_t < 0.0 { w.arrive_t + REWIND } else { 99.0 }) {
@@ -204,7 +204,8 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water
                 if y > 90 && y < 150 && time_grain(w, x.to_f32(), y.to_f32() + bob) > b { white = true }
                 else if std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > light { continue }
             }
-            if !white && crest <= b { continue }
+            // waves run thin over the eater, so its shape stays clear
+            if !white && crest * (if p.read_at((y.to_u64() * W.to_u64() + x.to_u64()) * 4) == DARK { 0.4 } else { 1.0 }) <= b { continue }
             if !calm_spot(p, x, y) { continue }
             let o = (cy * 2).to_u64() * BIG_W.to_u64() + (cx * 2).to_u64()
             let ink: u32 = if white { 0xffffffffu32 } else { WAVE }
