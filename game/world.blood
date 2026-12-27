@@ -35,6 +35,7 @@ pub fn new_run(mut w: World) {
     for i in 0..MAX_DROPS { w.drops[i].active = 0 }
     for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }
     for i in 0..MAX_WAKES { w.wakes[i].active = 0 }
+    for i in 0..MAX_TRAIL { w.trail[i].active = 0 }
     for i in 0..MAX_ENEMIES { w.enemies[i].active = 0 }
     for i in 0..12u64 { w.school_fish[i].dead = 1 }
     w.eel_trail_len = 0
@@ -263,6 +264,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
             w.fish.ang = w.fish.ang + da * std.f32.min(1.0, dt * 10.0)
         }
         tick_jelly(mut w, sp, dt)
+        leave_trail(mut w)
         if sp > 25.0 { w.wake_acc = w.wake_acc + dt }
         if w.wake_acc > 0.2 {
             w.wake_acc = 0.0
@@ -270,6 +272,11 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
             let wy0 = w.fish.y - std.f32.sin(w.fish.ang) * 4.0
             add_wake(mut w, wx0, wy0)
         }
+    }
+
+    for i in 0..MAX_TRAIL {
+        w.trail[i].age = w.trail[i].age + dt
+        if w.trail[i].age >= TRAIL_LIFE { w.trail[i].active = 0 }
     }
 
     update_enemies(mut w, dt)

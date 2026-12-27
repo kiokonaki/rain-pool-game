@@ -110,3 +110,15 @@ test "remembered bones are kept inside the pond" {
     start_run(mut w)
     assert w.bones_ms == 31500
 }
+
+test "the fish pushes the water as it swims, and still water settles" {
+    let w = quiet(5.0)
+    for i in 0..30u32 { step(mut w, Input { dt: 0.02, bits: 2, x: 0.0, y: 0.0 }); w.spawn_acc = -9.0 }
+    let behind = swim_push(w, w.fish.x - 14.0, w.fish.y + 6.0)
+    assert behind.y > w.fish.y + 7.0
+    let far = swim_push(w, 10.0, 40.0)
+    assert far.x == 10.0 && far.y == 40.0
+    for i in 0..120u32 { step(mut w, STILL); w.spawn_acc = -9.0 }
+    let calm = swim_push(w, w.fish.x - 30.0, w.fish.y)
+    assert calm.x == w.fish.x - 30.0
+}
