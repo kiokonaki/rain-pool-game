@@ -38,7 +38,7 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
   - `game/bodies.blood`: bodies that bend: your fish, the hunter, puffer, school and eel swim on two springs each, stepped with the pond. Everything else that moves (splashes, crashes, bones, lightning beast, title) takes its shape from a seed made from its place, so no two are alike and no dice are added. Looks only.
   - `game/soft.blood` & `game/built.blood`: six eaters with no drawing at all, only rules: a net of threads, drops that melt together, a carpet of cells; a zipper, a face of loose stones, and a strider whose legs find their own footing.
   - `game/tricks.blood`: riding waves, the rewind before a new run, the hunter's jaws, the plume, cut rings, the puffer let go, the last breath.
-  - `game/water.blood`: blows the grid up to 540x720 and rolls the pond surface: real waves in dark grey grain that drops and swimmers make, and that bounce off the edge.
+  - `game/water.blood`: blows the grid up to 675x900 and rolls the pond surface: real waves in dark grey grain that drops and swimmers make, and that bounce off the edge.
   - `game/main.blood`: wasm32 FFI exports (`tick`, `width`, `height`, `state_bytes`, input/board/sfx bridges).
   - `game/world_tests.blood`: unit tests (`blood test`).
 - `public/index.html`: thin browser shell loading `public/game.wasm` onto a pixelated canvas,

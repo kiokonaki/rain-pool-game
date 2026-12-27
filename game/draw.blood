@@ -8,7 +8,7 @@ pub const DARK: u8 = 40 // and of the eater, a step darker than the waves
 fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, t: f32) needs { std.Unsafe } {
     let wf = gw.to_f32()
     let hf = gh.to_f32()
-    for i in 0..64i32 {
+    for i in 0..100i32 {
         let ph = hash_u32(i * 3 + 3)
         let shine = std.f32.sin(t * (0.8 + 0.7 * ph) + ph * std.f32.TAU + 1.5 * wave(i, 1, t * 0.3))
         if shine < 0.35 { continue }
@@ -170,8 +170,8 @@ fn draw_initials(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
     let gw = W.to_u64()
     let gh = H.to_u64()
     let mid = W.to_i32() / 2
-    draw_str(p, gw, gh, "NEW HIGH SCORE", mid, 64, 1, 1)
-    draw_ms(p, gw, gh, w.last_ms, mid, 76, 3, 1)
+    draw_str(p, gw, gh, "NEW HIGH SCORE", mid, TOP + 64, 1, 1)
+    draw_ms(p, gw, gh, w.last_ms, mid, TOP + 76, 3, 1)
     let blink = (std.f32.floor(t * 3.0).to_i32() % 2) == 0
     let cs: [u32; 3] = [w.init_c0, w.init_c1, w.init_c2]
     for i in 0..3u32 {
@@ -179,17 +179,17 @@ fn draw_initials(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         if i != w.init_slot || blink {
             let buf: [u8; 24] = [32u8; 24]
             buf[0] = cs[i.to_u64()].to_u8()
-            draw_text_buf(p, gw, gh, buf, 1, lx, 114, 3, 0)
+            draw_text_buf(p, gw, gh, buf, 1, lx, TOP + 114, 3, 0)
         }
-        draw_tri(p, gw, gh, lx + 4, 106, 1)
-        draw_tri(p, gw, gh, lx + 4, 135, -1)
+        draw_tri(p, gw, gh, lx + 4, TOP + 106, 1)
+        draw_tri(p, gw, gh, lx + 4, TOP + 135, -1)
     }
-    draw_str(p, gw, gh, "OK", mid, 156, 2, 1)
+    draw_str(p, gw, gh, "OK", mid, TOP + 156, 2, 1)
     for x in (mid - 12)..=(mid + 12) {
-        plot_px(p, gw, gh, x.to_f32(), 152.0)
-        plot_px(p, gw, gh, x.to_f32(), 169.0)
+        plot_px(p, gw, gh, x.to_f32(), (TOP + 152).to_f32())
+        plot_px(p, gw, gh, x.to_f32(), (TOP + 169).to_f32())
     }
-    for y in 152..=169i32 {
+    for y in (TOP + 152)..=(TOP + 169) {
         plot_px(p, gw, gh, (mid - 12).to_f32(), y.to_f32())
         plot_px(p, gw, gh, (mid + 12).to_f32(), y.to_f32())
     }
@@ -199,16 +199,16 @@ fn draw_board(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
     let gw = W.to_u64()
     let gh = H.to_u64()
     let mid = W.to_i32() / 2
-    draw_str(p, gw, gh, "TOP 10", mid, 44, 2, 1)
+    draw_str(p, gw, gh, "TOP 10", mid, TOP + 44, 2, 1)
     if w.board_len == 255 {
-        draw_str(p, gw, gh, "BOARD OFFLINE", mid, 90, 1, 1)
+        draw_str(p, gw, gh, "BOARD OFFLINE", mid, TOP + 90, 1, 1)
     } else {
         let n = if w.board_len > 10 { 10u64 } else { w.board_len.to_u64() }
         for i in 0..n {
             let since = w.mode_t - row_lands(w, i)
             if since < 0.0 { continue }
             let mine = w.last_rank == i.to_u32() + 1
-            let line = 64 + i.to_i32() * 10
+            let line = TOP + 64 + i.to_i32() * 10
             let (dx, dy) = draw_landing(p, gw, gh, line, since, mine)
             let mid = W.to_i32() / 2 + dx
             let y = line + dy
@@ -233,9 +233,9 @@ fn draw_board(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
             if mine { row_box(p, gw, gh, line, false) }
         }
     }
-    if w.last_ms != 0 { draw_prefix_ms(p, gw, gh, "YOU ", w.last_ms, mid, 170, 1, 1) }
+    if w.last_ms != 0 { draw_prefix_ms(p, gw, gh, "YOU ", w.last_ms, mid, TOP + 170, 1, 1) }
     if (std.f32.floor(t * 2.0).to_i32() % 2) == 0 {
-        draw_str(p, gw, gh, "TAP TO PLAY", mid, 186, 1, 1)
+        draw_str(p, gw, gh, "TAP TO PLAY", mid, TOP + 186, 1, 1)
     }
 }
 

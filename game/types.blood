@@ -2,8 +2,9 @@ namespace game
 
 pub const INTRO_W: u32 = 135
 pub const INTRO_H: u32 = 180
-pub const W: u32 = 180
-pub const H: u32 = 240
+pub const W: u32 = 225
+pub const H: u32 = 300
+pub const TOP: i32 = 30 // where the 240 rows of the menus start
 
 pub const MODE_TITLE: u32 = 0
 pub const MODE_ZOOM: u32 = 1
@@ -408,7 +409,7 @@ pub fn fresh() -> World {
         crash_t: 99.0,
         crash_a: 0.0,
         hit_a: 0.0,
-        past: [limp(90.0, 148.8, -std.f32.HALF_PI, 0.0); 10],
+        past: [limp(112.5, 186.0, -std.f32.HALF_PI, 0.0); 10],
         past_t: 0.0,
         bones_x: 0.0,
         bones_y: 0.0,
@@ -439,10 +440,10 @@ pub fn fresh() -> World {
         eye_x: 0.0,
         eye_y: 0.0,
         eye_k: 0,
-        fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI, swim: still() },
+        fish: Fish { x: 112.5, y: 186.0, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI, swim: still() },
         has_target: 0,
-        target_x: 90.0,
-        target_y: 148.8,
+        target_x: 112.5,
+        target_y: 186.0,
         spawn_acc: 0.4,
         wake_acc: 0.0,
         enemy_t: 4.4,

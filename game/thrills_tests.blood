@@ -40,11 +40,11 @@ test "hitting the edge slaps once until you leave it" {
 
 test "a pointer at the edge slaps it too, a gentle arrival does not" {
     let fast = pool()
-    for i in 0..90u32 { step(mut fast, Input { dt: 0.02, bits: 32, x: 0.0, y: 148.0 }) }
+    for i in 0..90u32 { step(mut fast, Input { dt: 0.02, bits: 32, x: 0.0, y: 186.0 }) }
     assert fast.slap_t < 90.0
     let slow = pool()
     slow.fish.x = 9.0
-    for i in 0..90u32 { step(mut slow, Input { dt: 0.02, bits: 32, x: 0.0, y: 148.0 }) }
+    for i in 0..90u32 { step(mut slow, Input { dt: 0.02, bits: 32, x: 0.0, y: 186.0 }) }
     assert slow.slap_t > 90.0
 }
 

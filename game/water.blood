@@ -1,16 +1,17 @@
 namespace game
 
-// The screen is always 540x720: 4x the intro grid, 3x the pond. The pond's surface is drawn
+// The screen is always 675x900: 5x the intro grid, 3x the pond. The pond's surface is drawn
 // here, in cells two thirds the size of a game pixel, so it stays under everything you must read.
-pub const BIG_W: u32 = 540
-pub const BIG_H: u32 = 720
+pub const BIG_W: u32 = 675
+pub const BIG_H: u32 = 900
 
 // The surface is a sheet of real waves, one height per game pixel. The page keeps it between
 // frames, all zeros at first: the heights, their speeds, then WATER_CLOCK and the ages of
 // what makes waves: the splashes, a hard turn, a slap on the edge, two beads, two bites, a rewind.
-const CELLS: u64 = 43200
-const WATER_CLOCK: u64 = 86400
-const WATER_AGES: u64 = 86401
+const CELLS: u64 = 67500
+const WATER_CLOCK: u64 = 135000
+const WATER_AGES: u64 = 135001
+pub const WATER_BYTES: u32 = 540400
 const CAP: f32 = 0.85 // how high a wave must be to break white
 const WATER_TICK: f32 = 0.0166667
 
@@ -175,7 +176,7 @@ fn time_grain(w: World, x: f32, y: f32) -> f32 {
     let n = push_fmt_ms(mut buf, 0, std.f32.floor(w.run_time * 1000.0).to_u32())
     let k: f32 = if n > 4 { 8.0 } else { 10.0 }
     let c = std.f32.floor((x - (W.to_f32() - (n.to_f32() * 4.0 - 1.0) * k) * 0.5) / k).to_i32()
-    let r = std.f32.floor((y - 95.0) / k).to_i32()
+    let r = std.f32.floor((y - 125.0) / k).to_i32()
     if c < 0 || r < 0 || r > 4 || c >= n.to_i32() * 4 || (c & 3) == 3 { return 0.0 }
     if ((glyph_bits(buf[(c / 4).to_u64()]) >> (14 - (r * 3 + (c & 3))).to_u32()) & 1) == 0 { return 0.0 }
     0.8 * std.f32.clamp((w.dead_t - 0.25 - std.f32.hypot(x - w.fish.x, y - w.fish.y) / 330.0) / 0.45, 0.0, 1.0)
@@ -191,9 +192,9 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water
     level = level / CELLS.to_f32()
     let any_big = false
     for i in 0..MAX_DROPS { if w.drops[i].active != 0 && w.drops[i].big != 0 { any_big = true } }
-    for cy in 0..360i32 {
+    for cy in 0..(H.to_i32() * 3 / 2) {
         let y = cy * 2 / 3
-        for cx in 0..270i32 {
+        for cx in 0..(W.to_i32() * 3 / 2) {
             let x = cx * 2 / 3
             let h = water.read_at(y.to_u64() * W.to_u64() + x.to_u64())
             let b = bayer(cx, cy)
@@ -201,7 +202,7 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water
             let white = light > 900.0 && (h - level - CAP) * 1.2 > b && std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > 14.0
             if light < 900.0 {
                 let bob = std.f32.clamp((h - level) * 2.0, -2.0, 2.0)
-                if y > 90 && y < 150 && time_grain(w, x.to_f32(), y.to_f32() + bob) > b { white = true }
+                if y > 120 && y < 180 && time_grain(w, x.to_f32(), y.to_f32() + bob) > b { white = true }
                 else if std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > light { continue }
             }
             // waves run thin over the eater, so its shape stays clear

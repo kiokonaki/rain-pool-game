@@ -106,7 +106,7 @@ test "the top 10 lands worst first and yours last" {
 test "remembered bones are kept inside the pond" {
     let w = fresh()
     leave_bones(mut w, 999.0, 0.0, 31500)
-    assert w.bones_x == 164.0 && w.bones_y == 30.0
+    assert w.bones_x == 209.0 && w.bones_y == 30.0
     start_run(mut w)
     assert w.bones_ms == 31500
 }

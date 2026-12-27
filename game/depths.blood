@@ -76,7 +76,7 @@ fn eyes_seed(w: World) -> i32 { w.run_id.to_i32() * 41 + std.f32.floor((w.run_ti
 /// High up or low down, in turns, but never quite the same height.
 fn eyes_y(w: World) -> f32 {
     let nth = std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32()
-    (if ((nth + w.run_id.to_i32()) & 1) == 0 { 70.0 } else { 158.0 }) + 28.0 * pick(eyes_seed(w), 30)
+    (if ((nth + w.run_id.to_i32()) & 1) == 0 { 88.0 } else { 198.0 }) + 34.0 * pick(eyes_seed(w), 30)
 }
 
 fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, l0: Life, o: Pose, t: f32, thin: f32) needs { std.Unsafe } {

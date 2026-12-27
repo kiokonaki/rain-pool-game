@@ -91,7 +91,7 @@ pub fn spawn_drop(mut w: World) {
     let hf = H.to_f32()
     let warn = std.f32.max(0.5, 1.05 - w.run_time * 0.007)
     let big: u32 = if rng_01(mut w) < 0.15 { 1 } else { 0 }
-    let aimed = rng_01(mut w) < 0.6
+    let aimed = rng_01(mut w) < 0.49
     let rx = if aimed {
         w.fish.x + w.fish.vx * warn + rng_range(mut w, -7.0, 7.0)
     } else {
@@ -176,7 +176,8 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
     } else if w.mode == MODE_BOARD {
         start_run(mut w)
     } else if w.mode == MODE_INITIALS {
-        let ly: f32 = 114.0
+        let top = TOP.to_f32()
+        let ly = top + 114.0
         for i in 0..3u32 {
             if (px - (letter_x(i) + 4.0)).abs() < 8.0 {
                 if py > ly - 14.0 && py < ly - 2.0 { cycle_initial(mut w, i, -1); return }
@@ -184,7 +185,7 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
                 if py >= ly - 2.0 && py <= ly + 15.0 { cycle_initial(mut w, i, 1); return }
             }
         }
-        if py > 148.0 && py < 174.0 && (px - W.to_f32() * 0.5).abs() < 16.0 {
+        if py > top + 148.0 && py < top + 174.0 && (px - W.to_f32() * 0.5).abs() < 16.0 {
             submit_initials(mut w)
         }
     }
@@ -229,7 +230,8 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
         w.dead_t = w.dead_t + dt
     } else {
         tick_clock(mut w, real)
-        let rate = std.f32.min(10.5, 1.75 + w.run_time * 0.11)
+        // the pond is 1.56 times what it was: the rest of the rain grew with it, so it falls as thick, and as much is aimed at you
+        let rate = 1.225 * std.f32.min(10.5, 1.75 + w.run_time * 0.11)
         w.spawn_acc = w.spawn_acc + rate * dt
         while w.spawn_acc >= 1.0 {
             w.spawn_acc = w.spawn_acc - 1.0

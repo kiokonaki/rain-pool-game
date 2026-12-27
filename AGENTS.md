@@ -13,7 +13,7 @@
 
 Rules for agents working here (CLAUDE.md is a symlink to this file).
 
-- The look is the rain-pool video's: 1-bit white on black, 135x180 grid (pond 180x240,
+- The look is the rain-pool video's: 1-bit white on black, 135x180 grid (pond 225x300,
   its waves in grain two thirds of a pixel), dither instead of grey. Only three greys, all at
   Diogo's request: the waves (`WAVE` in `game/water.blood`) and what swims under the surface (`DEEP` in
   `game/draw.blood`: the ghost, enemies on their way up, the eyes) and the eater from the deep (`DARK`, darker than the waves). All else stays white. No fonts beyond the 3x5 pixel font in `index.html`. Sounds are soft synthesised water

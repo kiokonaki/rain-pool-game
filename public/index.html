@@ -38,8 +38,8 @@ const px = e.blood_alloc(MAX_W * MAX_H * 4, 16) >>> 0;
 
 const BW = e.big_w() >>> 0, BH = e.big_h() >>> 0;
 const big = e.blood_alloc(BW * BH * 4, 16) >>> 0;
-const water = e.blood_alloc(400000, 16) >>> 0; // the waves, kept between frames
-new Uint8Array(e.memory.buffer, water, 400000).fill(0);
+const water = e.blood_alloc(e.water_bytes(), 16) >>> 0; // the waves, kept between frames
+new Uint8Array(e.memory.buffer, water, e.water_bytes()).fill(0);
 cv.width = BW; cv.height = BH;
 const img = ctx.createImageData(BW, BH);
 let W = 135, H = 180; // the game grid, for pointer positions
@@ -231,7 +231,7 @@ addEventListener("keyup", (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLow
 // ---------- crisp canvas fit ----------
 function fit() {
   const dpr = devicePixelRatio || 1, max = Math.min(innerWidth, innerHeight * 3 / 4) * dpr;
-  const w = max >= 540 ? Math.floor(max / 540) * 540 : max;
+  const w = max >= 675 ? Math.floor(max / 225) * 225 : max; // whole screen dots to a pond pixel
   cv.style.width = w / dpr + "px"; cv.style.height = w * 4 / 3 / dpr + "px";
 }
 addEventListener("resize", fit);
@@ -253,6 +253,8 @@ function keepBones() {
 let ghost = localStorage.getItem("rp-ghost") || "", path = "", wasPlaying = false;
 if (!/^\d{1,8};([0-9a-z]{4})+$/.test(ghost)) ghost = "";
 const b36 = (n) => n.toString(36).padStart(2, "0");
+// a run from the smaller pond (it began at 90,148) is moved to the middle of this one
+if (ghost.includes(";" + b36(90) + b36(148))) ghost = parseInt(ghost) + ";" + ghost.split(";")[1].replace(/(..)(..)/g, (_, x, y) => b36(parseInt(x, 36) + 22) + b36(parseInt(y, 36) + 37));
 function runGhost(playing) {
   if (playing) {
     if (!wasPlaying) path = "";

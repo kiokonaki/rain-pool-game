@@ -318,7 +318,7 @@ pub fn draw_landing(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, y: i32, d: f32, min
     if d < 0.6 {
         let u = ease_out(d / 0.6)
         let big: f32 = if mine { 16.0 } else { 7.0 }
-        for i in 0..4i32 { ring_px(p, gw, gh, 45.0 + 30.0 * i.to_f32(), y.to_f32() + 2.0, 1.0 + big * u, 1.2 * (1.0 - u), 0.1, i, false) }
+        for i in 0..4i32 { ring_px(p, gw, gh, W.to_f32() * 0.5 - 45.0 + 30.0 * i.to_f32(), y.to_f32() + 2.0, 1.0 + big * u, 1.2 * (1.0 - u), 0.1, i, false) }
     }
     let x = std.f32.round(std.f32.sin(d * 28.0) * 3.0 * std.f32.exp(-d * 5.0)).to_i32()
     let up = std.f32.round(-3.0 * std.f32.exp(-d * 7.0) * std.f32.cos(d * 20.0).abs()).to_i32()

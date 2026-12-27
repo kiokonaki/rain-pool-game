@@ -21,7 +21,7 @@ Package {
             "set_board",
             "send_key",
             "set_bones",
-            "set_ghost",
+            "set_ghost", "water_bytes",
         ]
     }
 }

@@ -44,7 +44,7 @@ pub fn tick(state_addr: u32, pix_addr: u32, dt_ms: u32, bits: u32, x: u32, y: u3
 }
 
 /// The finished 540x720 screen, from the grid the last tick painted. `water_addr` is the page's
-/// zeroed 400,000 bytes for the waves; 0 leaves them out.
+/// zeroed `water_bytes` for the waves; 0 leaves them out.
 @export("compose")
 pub fn compose(state_addr: u32, pix_addr: u32, big_addr: u32, water_addr: u32) {
     provide { std.Unsafe } {
@@ -52,6 +52,9 @@ pub fn compose(state_addr: u32, pix_addr: u32, big_addr: u32, water_addr: u32) {
         compose_screen(w, std.ffi.MutPtr.from_raw<u8>(pix_addr.to_u64()), std.ffi.MutPtr.from_raw<u32>(big_addr.to_u64()), std.ffi.MutPtr.from_raw<f32>(water_addr.to_u64()))
     }
 }
+
+@export("water_bytes")
+pub fn water_bytes() -> u32 { WATER_BYTES }
 
 @export("big_w")
 pub fn big_w() -> u32 { BIG_W }
