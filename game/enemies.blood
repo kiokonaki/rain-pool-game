@@ -90,7 +90,7 @@ pub fn spawn_enemy_kind(mut w: World, kind: u32) {
     w.enemies[slot_idx] = Enemy {
         active: 1, kind: kind, x: pt.x, y: pt.y, vx: 0.0, vy: 0.0, ang: ang,
         age: -RISE, st: st_init, state: STATE_SWIM, dead: 0, dead_t: 0.0,
-        flank: flank, wits: wits, puff: 0.0, slot: sc_slot,
+        flank: flank, wits: wits, puff: 0.0, slot: sc_slot, swim: Swim { was: ang, ..still() },
     }
 
     if kind == KIND_EEL {
@@ -106,7 +106,7 @@ pub fn spawn_enemy_kind(mut w: World, kind: u32) {
             w.school_fish[base + i] = SchoolFish {
                 dead: 0, x: sx, y: sy,
                 vx: std.f32.cos(ang) * 20.0, vy: std.f32.sin(ang) * 20.0,
-                dead_t: 0.0,
+                dead_t: 0.0, swim: Swim { was: ang, beat: i.to_f32(), ..still() },
             }
         }
     }
@@ -140,6 +140,14 @@ pub fn kill_enemy(mut w: World, idx: u64) {
     if w.enemies[idx].dead != 0 { return }
     w.enemies[idx].dead = 1
     w.enemies[idx].dead_t = 0.0
+    let from = Pt { x: w.enemies[idx].x - w.enemies[idx].vx, y: w.enemies[idx].y - w.enemies[idx].vy }
+    for i in 0..MAX_SPLASHES { // the drop that did it throws the pieces
+        let s = w.splashes[i]
+        if s.active != 0 && s.age == 0.0 { from = Pt { x: s.x, y: s.y } }
+    }
+    let far = std.f32.hypot(w.enemies[idx].x - from.x, w.enemies[idx].y - from.y) + 1.0
+    w.enemies[idx].vx = (w.enemies[idx].x - from.x) / far * 70.0
+    w.enemies[idx].vy = (w.enemies[idx].y - from.y) / far * 70.0
     let pan = w.enemies[idx].x / W.to_f32() - 0.5
     push_sfx(mut w, SFX_KILL, 1.0, pan)
     feed(mut w, w.enemies[idx].x, w.enemies[idx].y, w.enemies[idx].kind)
@@ -492,7 +500,7 @@ pub fn update_enemies(mut w: World, dt: f32) {
                 let cy = enemy_circle_y(w, i, ci)
                 let cr = enemy_circle_r(w, i, ci)
                 if std.f32.hypot(w.fish.x - cx, w.fish.y - cy) < cr + FISH_R * 0.8 {
-                    die(mut w)
+                    die(mut w, cx, cy)
                     break
                 }
             }
@@ -529,7 +537,7 @@ pub fn update_enemies(mut w: World, dt: f32) {
                         else { kill_enemy(mut w, j) }
                         let seed = rng_next_u32(mut w) % 1000000u32
                         add_splash(mut w, (ax + bx) * 0.5, (ay + by) * 0.5, 0, seed)
-                        crash(mut w, (ax + bx) * 0.5, (ay + by) * 0.5)
+                        crash(mut w, (ax + bx) * 0.5, (ay + by) * 0.5, std.f32.atan2(by - ay, bx - ax))
                         collided = true
                         break
                     }

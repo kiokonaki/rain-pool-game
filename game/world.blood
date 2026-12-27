@@ -24,7 +24,9 @@ pub fn new_run(mut w: World) {
     w.crash_t = 99.0
     w.jelly = 1.0
     w.jelly_v = 0.0
-    w.fish = Fish { x: W.to_f32() * 0.5, y: H.to_f32() * 0.62, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI }
+    w.fish = Fish { x: W.to_f32() * 0.5, y: H.to_f32() * 0.62, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI, swim: Swim { was: -std.f32.HALF_PI, ..still() } }
+    w.past = [w.fish; 10]
+    w.past_t = 0.0
     w.has_target = 0
     w.target_x = w.fish.x
     w.target_y = w.fish.y
@@ -73,10 +75,12 @@ pub fn add_wake(mut w: World, x: f32, y: f32) {
     w.wakes[0] = Wake { active: 1, x: x, y: y, age: 0.0 }
 }
 
-pub fn die(mut w: World) {
+/// (x, y) is what hit you.
+pub fn die(mut w: World, x: f32, y: f32) {
     if w.dead != 0 { return }
     w.dead = 1
     w.freeze_t = FREEZE_DUR
+    w.hit_a = std.f32.atan2(w.fish.y - y, w.fish.x - x)
     w.slow_t = 0.0
     let pan = w.fish.x / W.to_f32() - 0.5
     push_sfx(mut w, SFX_SINK, 1.0, pan)
@@ -292,6 +296,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
     update_enemies(mut w, dt)
     tick_depths(mut w, dt)
     tick_tricks(mut w, dt)
+    tick_bodies(mut w, dt)
 
     for i in 0..MAX_DROPS {
         if w.drops[i].active != 0 {
@@ -300,7 +305,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
                 let d = w.drops[i]
                 w.drops[i].active = 0
                 let hit = splash_impact(mut w, d.x, d.y, d.big, d.seed, w.dead != 0)
-                if hit && w.dead == 0 { die(mut w) }
+                if hit && w.dead == 0 { die(mut w, d.x, d.y) }
             }
         }
     }
@@ -331,7 +336,7 @@ pub fn step(mut w: World, inp: Input) {
         w.intro_t = w.intro_t + dt
     } else if w.mode == MODE_ZOOM {
         w.intro_t = w.intro_t + dt
-        intro_sounds(mut w, std.f32.rem_euclid(w.intro_t, LOOP_DUR))
+        intro_sounds(mut w, w.intro_t)
         if w.mode_t >= ZOOM_DUR {
             start_run(mut w)
         }

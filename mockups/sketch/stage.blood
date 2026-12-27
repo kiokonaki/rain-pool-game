@@ -1,0 +1,150 @@
+namespace game
+fn hand(k: u32, x: f32, y: f32, st: u32, s: f32, n: i32) -> Enemy {
+    let e = empty_enemy()
+    e.active = 1
+    e.kind = k
+    e.x = x
+    e.y = y
+    e.age = 5.0
+    e.state = st
+    e.st = s
+    e.wits = 0.45 + 0.55 * hash_u32(n * 13 + 5)
+    e.flank = (if n % 2 == 0 { 1.0 } else { -1.0 }) * (0.6 + 0.6 * hash_u32(n * 17 + 3))
+    e
+}
+fn fall(x: f32, y: f32, t: f32, big: u32, seed: u32) -> Drop { Drop { active: 1, x: x, y: y, t: t, warn: 1.0, big: big, seed: seed } }
+/// A quiet pond with one thing in it. `id` is which scene, `n` which take of it.
+@export("stage")
+pub fn stage(state_addr: u32, id: u32, n: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = fresh()
+        let k = n.to_i32()
+        let seed = 100 + n * 7717
+        w.run_id = n
+        w.rng = 0x9e3779b9u32 + n * 7919
+        w.has_token = 1
+        w.board_len = 10
+        for i in 0..10u64 { w.board[i] = BoardRow { c0: 68, c1: 73, c2: 79, ms: 99000 - i.to_u32() * 1000 } }
+        new_run(mut w)
+        go_mode(mut w, MODE_PLAY)
+        w.arrive_t = 98.0
+        w.mode_t = 5.0
+        w.run_time = 22.8
+        w.clock_t = 5.0 + n.to_f32() * 3.7
+        w.spawn_acc = -1000.0
+        w.enemy_t = 1000.0
+        w.fish.x = 90.0
+        w.fish.y = 160.0
+        let a = 0.7 + 2.1 * n.to_f32()
+        match id {
+            17 => {
+                w.drops[0] = fall(74.0, 104.0, 0.75, 0, seed)
+                w.drops[1] = fall(112.0, 116.0, 0.45, 0, seed + 31)
+            }
+            18 => { w.drops[0] = fall(90.0, 120.0, 0.7, 1, seed) }
+            19 | 20 => { w.enemies[0] = hand(KIND_HUNTER, 90.0 + std.f32.cos(a) * 52.0, 120.0 + std.f32.sin(a) * 52.0, STATE_SWIM, 0.0, k) }
+            21 => {
+                w.enemies[0] = hand(KIND_HUNTER, 90.0, 118.0, STATE_REST, 0.0, k)
+                w.enemies[0].ang = a
+            }
+            22 => { w.enemies[0] = hand(KIND_PUFFER, 90.0, 116.0, STATE_SWIM, 1.2, k) }
+            23 => {
+                w.fish.x = 90.0
+                w.fish.y = 120.0
+                spawn_enemy_kind(mut w, KIND_SCHOOL)
+                w.enemies[0].age = 2.0
+                for i in 0..SCHOOL_SIZE {
+                    w.school_fish[i].x = 50.0 + 5.0 * i.to_f32()
+                    w.school_fish[i].y = 86.0 + 7.0 * hash_u32(k * 9 + i.to_i32())
+                }
+            }
+            24 => {
+                w.fish.x = 90.0
+                w.fish.y = 120.0
+                spawn_enemy_kind(mut w, KIND_EEL)
+                w.enemies[0].age = 2.0
+                w.enemies[0].x = 60.0
+                w.enemies[0].y = 90.0
+                w.eel_trail_len = 0
+            }
+            25 => {
+                w.enemies[0] = hand(if n % 3 == 0 { KIND_HUNTER } else if n % 3 == 1 { KIND_EEL } else { KIND_PUFFER }, 90.0, 112.0, STATE_SWIM, 9.0, k)
+                w.enemies[0].age = -RISE - 0.2
+                w.enemies[0].ang = a
+                w.eel_trail[0] = Pt { x: 90.0, y: 112.0 }
+                w.eel_trail_len = 1
+                w.eel_segs[0] = Pt { x: 90.0, y: 112.0 }
+                w.eel_segs_len = 1
+            }
+            26 => {
+                w.enemies[0] = hand(if n % 2 == 0 { KIND_PUFFER } else { KIND_HUNTER }, 90.0, 116.0, if n % 2 == 0 { STATE_PUFF } else { STATE_REST }, 0.2, k)
+                w.enemies[0].ang = a
+                w.enemies[0].puff = if n % 2 == 0 { 1.0 } else { 0.0 }
+                w.drops[0] = fall(90.0 + 4.0 * std.f32.cos(a * 1.7), 116.0 + 4.0 * std.f32.sin(a * 1.7), 0.85, 0, seed)
+            }
+            27 => {
+                w.enemies[0] = hand(KIND_HUNTER, 90.0 + 0.7 * n.to_f32(), 132.0, STATE_REST, 0.0, k)
+                w.enemies[0].ang = a
+                w.drops[0] = fall(88.0 + n.to_f32(), 131.0, 0.7, 0, seed)
+            }
+            28 => { w.drops[0] = fall(90.0, 118.0, 0.55, 0, seed) }
+            29 => {
+                w.enemies[0] = hand(KIND_HUNTER, 90.0 - 14.0 * std.f32.cos(a), 118.0 - 14.0 * std.f32.sin(a), STATE_LUNGE, 0.1, k)
+                w.enemies[1] = hand(KIND_HUNTER, 90.0 + 14.0 * std.f32.cos(a), 118.0 + 14.0 * std.f32.sin(a), STATE_LUNGE, 0.1, k + 1)
+                w.enemies[0].ang = a
+                w.enemies[1].ang = a + std.f32.PI
+            }
+            30 => { w.run_time = 14.6 + 30.0 * n.to_f32() }
+            31 => {
+                w.run_time = 6.3 + 30.0 * n.to_f32()
+                w.drops[0] = fall(40.0 + 100.0 * hash_u32(k + 3), 60.0 + 120.0 * hash_u32(k + 9), -1.0, 1, seed)
+            }
+            32 => {
+                w.run_time = 9.7 + 10.0 * (n % 8).to_f32()
+                w.drops[0] = fall(120.0, 100.0, -0.6, 1, seed)
+            }
+            33 => {
+                w.board[0].ms = 21400
+                w.run_time = 21.0
+            }
+            34 | 35 => {
+                w.fish.x = 90.0
+                w.fish.y = 124.0
+                w.fish.x = 88.0 + 2.3 * (n % 4).to_f32()
+                w.drops[0] = fall(w.fish.x + 4.0 * std.f32.cos(a), 124.0 + 4.0 * std.f32.sin(a), 0.6, 0, seed)
+            }
+            36 => {
+                leave_bones(mut w, 90.0, 116.0, 12300 + n * 8171)
+                w.drops[0] = fall(126.0, 140.0, -0.4, 1, seed)
+            }
+            37 => {
+                let spots: [[f32; 2]; 3] = [[36.8, 112.0], [82.5, 79.6], [121.2, 113.0]] // beside where it swims then
+                w.drops[0] = fall(spots[(n % 3).to_u64()][0], spots[(n % 3).to_u64()][1], -0.4, 0, seed)
+            }
+            39 | 40 => {
+                w = fresh()
+                w.intro_t = n.to_f32() * 12.0
+                w.mode_t = 0.5
+                w.board_len = 0
+            }
+            _ => {}
+        }
+        if id < 39 { w.fish.swim.was = w.fish.ang }
+        st.write(move w)
+    }
+}
+/// A small drop wherever you tap, a big one now and then.
+@export("tap_drop")
+pub fn tap_drop(state_addr: u32, x: f32, y: f32, n: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        for i in 0..MAX_DROPS {
+            if w.drops[i].active != 0 { continue }
+            w.drops[i] = fall(x, y, 0.35, if n % 3 == 1 { 1 } else { 0 }, 500 + n * 7717)
+            break
+        }
+        st.write(move w)
+    }
+}

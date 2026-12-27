@@ -71,8 +71,12 @@ pub fn since_eyes(w: World) -> f32 {
     std.f32.rem_euclid(w.run_time - EYES_FIRST, 30.0)
 }
 
+fn eyes_seed(w: World) -> i32 { w.run_id.to_i32() * 41 + std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() * 3 + 5 }
+
+/// High up or low down, in turns, but never quite the same height.
 fn eyes_y(w: World) -> f32 {
-    if (std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() & 1) == 0 { 78.0 } else { 172.0 }
+    let nth = std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32()
+    (if ((nth + w.run_id.to_i32()) & 1) == 0 { 70.0 } else { 158.0 }) + 28.0 * pick(eyes_seed(w), 30)
 }
 
 fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, l0: Life, o: Pose, t: f32, thin: f32) needs { std.Unsafe } {
@@ -159,8 +163,8 @@ fn draw_body(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsaf
     let (sx, sy) = meal_shift(m, clock(life(m), std.f32.max(0.0, m.t - STIR)))
     let x = m.x + sx + 1.5 * std.f32.sin(m.t * 9.0) + 1.3 * fear * std.f32.sin(m.t * 71.0)
     let y = m.y + sy + 1.5 * u + 1.0 * fear * std.f32.cos(m.t * 57.0)
-    let f = Fish { x: x, y: y, vx: 0.0, vy: 0.0, ang: 6.28 * pick(m.seed, 9) + u * 2.0 + pull * 2.5 }
-    draw_fish_ink(p, gw, gh, f, m.t * fear, 1.1, (1.8 - 0.6 * u) * (1.0 - 0.6 * pull), if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
+    let f = limp(x, y, 6.28 * pick(m.seed, 9) + u * 2.0 + pull * 2.5, m.t * (0.3 + 1.6 * fear))
+    draw_fish_ink(p, gw, gh, f, 1.1, (1.8 - 0.6 * u) * (1.0 - 0.6 * pull), if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
 }
 
 pub fn draw_eaters(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
@@ -200,42 +204,67 @@ fn blink(d: f32, at: f32) -> f32 {
     1.0 - std.f32.exp(-q * q)
 }
 
-/// Two huge eyes. They dart, tremble, blink out of step, and start at every big drop.
+/// Two huge eyes. Every visit is in another mood, at another place, with its own size, slant and
+/// blinks. They dart, tremble, look at what lands, and start at every big drop.
 pub fn draw_eyes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let d = since_eyes(w)
     if d >= EYES_DUR || w.dead != 0 { return }
+    let own = eyes_seed(w)
     let scare: f32 = 0.0
+    let sx = w.eye_x
+    let sy = w.eye_y
     for i in 0..MAX_SPLASHES {
         let s = w.splashes[i]
-        if s.active != 0 && s.big != 0 { scare = std.f32.max(scare, 1.0 - s.age / 0.45) }
+        if s.active == 0 || s.big == 0 { continue }
+        let k = 1.0 - s.age / 0.7
+        if k <= scare { continue }
+        scare = k
+        let a = std.f32.atan2(s.y - eyes_y(w), s.x - W.to_f32() * 0.5) // it must look
+        sx = std.f32.cos(a)
+        sy = std.f32.sin(a)
     }
+    let mood = (pick(own, 1) * 3.99).to_i32() // 0 curious, 1 sleepy, 2 cross, 3 one eye bigger than the other
     let ki = std.f32.floor(d * JERKS).to_i32()
     let shake = 1.0 + 2.5 * scare
+    let apart = 23.0 + 9.0 * pick(own, 2)
+    let tilt = 9.0 * (pick(own, 3) - 0.5) + 2.0 * wave(own, 4, d * 1.4)
+    let nose = W.to_f32() * 0.5 + 34.0 * (pick(own, 5) - 0.5)
+    let slant: f32 = if mood == 2 { 5.0 } else if mood == 1 { -2.0 } else { 2.5 }
     for side in 0..2i32 {
-        let lag = 0.07 * side.to_f32()
+        let lag = 0.03 + 0.1 * pick(own, side + 6)
         let sign: f32 = if side == 0 { -1.0 } else { 1.0 }
+        let big = if mood == 3 && side == (if pick(own, 8) > 0.5 { 1 } else { 0 }) { 1.3 } else { 0.92 + 0.2 * pick(own, 9) }
+        let lids: f32 = if mood == 1 { 0.45 + 0.3 * wave(own, 10, d * 1.1) } else if mood == 2 { 0.72 } else { 1.0 }
+        lids = lids + (1.0 - lids) * scare
         let twitch = 1.0 + 0.16 * std.f32.sin(d * 31.0 + sign) * hash_u32(ki / 3 + side * 9)
-        let open = ease_back((d - lag) / 0.3) * (1.0 - ease_out((d - EYES_DUR + 0.35 - lag) / 0.3))
-            * blink(d, 0.95 + lag) * blink(d, 1.17 + lag) * blink(d, 2.2 - lag * 1.6) * twitch * (1.0 + 0.45 * scare)
+        let shut: f32 = 1.0
+        for k in 0..3i32 { // two or three blinks, when it feels like it, one eye sometimes alone
+            if k == 2 && pick(own, 11 + side) > 0.55 { continue }
+            shut = shut * blink(d, 0.55 + 0.75 * k.to_f32() + 0.55 * pick(own, k + 13) + lag * 0.6)
+        }
+        let open = ease_back((d - lag) / (0.24 + (if mood == 1 { 0.3 } else { 0.0 }))) * (1.0 - ease_out((d - EYES_DUR + 0.45 - lag) / 0.3)) * shut * twitch * lids * (1.0 + 0.45 * scare)
         if open < 0.05 { continue }
-        let cx = W.to_f32() * 0.5 + sign * 27.0 + (hash_u32(ki * 3 + side) - 0.5) * 2.0 * shake
-        let cy = eyes_y(w) + (hash_u32(ki * 5 + side + 70) - 0.5) * 2.0 * shake + 1.5 * std.f32.sin(d * 5.0 + sign)
-        let look_x = w.eye_x * 8.0 + (hash_u32(ki + 31) - 0.5) * 1.6 * shake
-        let look_y = w.eye_y * 3.0 * open + (hash_u32(ki + 57) - 0.5) * 1.6 * shake
-        let hole = 4.4 - 1.8 * scare + 0.5 * std.f32.sin(d * 13.0)
-        for dx in -18..=18i32 {
-            let u = dx.to_f32() / 17.0
-            let edge = 9.0 * open * (1.0 - u * u) + hash_u32(dx / 3 + ki * 19 + side * 40 + 90) * 1.6 - 0.8
-            for dy in -14..=13i32 {
+        let cx = nose + sign * apart + (hash_u32(ki * 3 + side) - 0.5) * 2.0 * shake
+        let cy = eyes_y(w) + sign * tilt + (hash_u32(ki * 5 + side + 70) - 0.5) * 2.0 * shake + 1.5 * std.f32.sin(d * 5.0 + sign)
+        let look_x = sx * 8.0 * big + (hash_u32(ki + 31) - 0.5) * 1.6 * shake
+        let look_y = sy * 3.0 * open + (hash_u32(ki + 57) - 0.5) * 1.6 * shake
+        let hole = (4.4 - 1.8 * scare + 0.8 * wave(own, 20, d * 2.6)) * big
+        let wide = 17.0 * big
+        let reach = wide.to_i32() + 1
+        for dx in -reach..=reach {
+            let u = dx.to_f32() / wide
+            let edge = 9.0 * big * open * (1.0 - u * u) + hash_u32(dx / 3 + ki * 19 + side * 40 + 90) * 1.6 - 0.8
+            for dy in -20..=18i32 {
                 let v = dy.to_f32()
                 let far = std.f32.hypot(dx.to_f32() - look_x, v - look_y)
                 let glint = std.f32.hypot(dx.to_f32() - look_x + 1.6, v - look_y + 1.6) < 1.1
+                let top = edge * (if mood == 2 { 1.0 + 0.35 * u * sign } else { 1.0 }) // cross: the lid comes down at the nose
                 // thin in the white, thicker at the lids and in the ring around the pupil
                 let rim = v.abs() / std.f32.max(1.0, edge)
                 let ink = 0.2 + 0.4 * rim * rim * rim + 0.5 * std.f32.max(0.0, 1.0 - (far - hole) / 2.2)
-                if v.abs() < edge && (far > hole || glint) { plot_a(p, gw, gh, cx + dx.to_f32(), cy + v, if glint { 2.0 } else { ink }) }
-                // the brow, lower towards the nose
-                let brow = -edge - 3.0 - u * sign * 2.5
+                if v < edge && v > -top && (far > hole || glint) { plot_a(p, gw, gh, cx + dx.to_f32(), cy + v, if glint { 2.0 } else { ink }) }
+                // the brow
+                let brow = -edge - 3.0 - u * sign * slant
                 if u.abs() < 0.85 && v <= brow && v > brow - 2.0 { plot_a(p, gw, gh, cx + dx.to_f32(), cy + v, 0.6) }
             }
         }

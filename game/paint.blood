@@ -93,13 +93,19 @@ pub fn line_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x0: f32, y0: f32, x1: f3
 }
 
 pub fn ring_px(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, rx: f32, alpha: f32, gaps: f32, seed: i32, flat: bool) needs { std.Unsafe } {
+    wob_ring(p, gw, gh, cx, cy, rx, alpha, gaps, seed, 0.0, flat)
+}
+
+/// A ring that is not quite round: `wob` is how far it strays, as a share of its size.
+pub fn wob_ring(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, rx: f32, alpha: f32, gaps: f32, seed: i32, wob: f32, flat: bool) needs { std.Unsafe } {
     let ry = if flat { rx * 0.22 } else { rx }
     let n = std.f32.max(8.0, std.f32.ceil(std.f32.TAU * rx)).to_i32() * 2
     for s in 0..n {
         let a = s.to_f32() / n.to_f32() * std.f32.TAU
         if hash_u32(seed + std.f32.floor(a * rx / 4.0).to_i32()) < gaps { continue }
-        let x = std.f32.floor(cx + rx * std.f32.cos(a)).to_i32()
-        let y = std.f32.floor(cy + ry * std.f32.sin(a)).to_i32()
+        let k = if wob > 0.0 { 1.0 + wob * lobes(seed, a) } else { 1.0 }
+        let x = std.f32.floor(cx + rx * k * std.f32.cos(a)).to_i32()
+        let y = std.f32.floor(cy + ry * k * std.f32.sin(a)).to_i32()
         if alpha > bayer(x, y) {
             plot_behind(p, gw, gh, x.to_f32(), y.to_f32())
             if flat && rx > 9.0 && std.f32.sin(a) > 0.45 && alpha > 0.6 {

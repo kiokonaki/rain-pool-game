@@ -105,97 +105,202 @@ pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
     Pt { x: ox, y: oy }
 }
 
-/// One pixel of an enemy. Dead ones flash whole, then come apart and float up.
-pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, dead: u32, dead_t: f32, x: f32, y: f32, a: f32) needs { std.Unsafe } {
-    if dead == 0 { plot_a(p, gw, gh, x, y, a); return }
-    if dead_t < 0.1 { plot_px(p, gw, gh, x, y); return }
-    let ix = std.f32.floor(x).to_i32()
-    let iy = std.f32.floor(y).to_i32()
-    let h = hash_u32(ix * 97 + iy * 13)
-    let h2 = hash_u32(ix * 31 + iy * 71)
-    let q = dead_t - 0.1
-    let life = 0.6 + 0.5 * h
-    if q > life { return }
-    let ang = std.f32.atan2(y - cy, x - cx) + h - 0.5
-    let far = (8.0 + 22.0 * h2) * (1.0 - std.f32.exp(-q * 4.0))
-    let px = x + std.f32.cos(ang) * far + std.f32.sin(q * 6.0 + h * 9.0) * 1.5 * q
-    let py = y + std.f32.sin(ang) * far - 14.0 * q * q * h
-    if h > 0.75 && q > 0.25 {
-        plot_px(p, gw, gh, px - 1.0, py)
-        plot_px(p, gw, gh, px + 1.0, py)
-        plot_px(p, gw, gh, px, py - 1.0)
-        plot_px(p, gw, gh, px, py + 1.0)
-    } else if 1.6 - 1.5 * q / life > bayer(std.f32.floor(px).to_i32(), std.f32.floor(py).to_i32()) {
-        plot_px(p, gw, gh, px, py)
-    }
-}
-
-/// Beads of water thrown up by a big drop; each lands with its own ripple.
-pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.Unsafe } {
-    for i in 0..13i32 {
-        let h = hash_u32(s.seed.to_i32() + i * 17)
-        let fly = 0.45 + 0.3 * h
-        let a = i.to_f32() / 13.0 * std.f32.TAU + h * 0.3
-        let u = std.f32.min(1.0, s.age / fly)
-        let r = (17.0 + 15.0 * h) * u
-        let x = s.x + std.f32.cos(a) * r
-        let y = s.y + std.f32.sin(a) * r
-        if u < 1.0 {
-            let z = 4.0 * u * (1.0 - u) * (9.0 + 7.0 * h)
-            let size: i32 = if z > 8.0 { 3 } else if z > 3.0 { 2 } else { 1 }
-            for dy in 0..size {
-                for dx in 0..size { plot_px(p, gw, gh, x + dx.to_f32() - 1.0, y - z + dy.to_f32()) }
-            }
-        } else {
-            let q = (s.age - fly) / 0.42
-            if q < 1.0 { ring_px(p, gw, gh, x, y, 1.0 + 5.0 * ease_out(q), 1.2 * (1.0 - q), 0.1, i, false) }
+/// One pixel of an enemy. A dead one flashes whole, then cracks into three to six pieces. Each tumbles
+/// away from what hit it, the heavy ones slower, wears down at the edges and floats up.
+pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy, x: f32, y: f32, a: f32) needs { std.Unsafe } {
+    if e.dead == 0 { plot_a(p, gw, gh, x, y, a); return }
+    if e.dead_t < 0.1 { plot_px(p, gw, gh, x, y); return }
+    let own = place_seed(e.x, e.y)
+    let q = e.dead_t - 0.1
+    let n = 3 + (pick(own, 1) * 3.99).to_i32()
+    let near: f32 = 9999.0
+    let one: i32 = 0
+    let ox: f32 = 0.0
+    let oy: f32 = 0.0
+    for i in 0..n { // the piece this pixel belongs to
+        let f = (i.to_f32() + pick(own, i + 10)) * std.f32.TAU / n.to_f32()
+        let r = 3.0 + 5.0 * pick(own, i + 20)
+        let cx = e.x + std.f32.cos(f) * r
+        let cy = e.y + std.f32.sin(f) * r
+        let d = std.f32.hypot(x - cx, y - cy)
+        if d < near {
+            near = d
+            one = i
+            ox = cx
+            oy = cy
         }
     }
+    let h = pick(own, one + 30)
+    let life = 0.65 + 0.4 * h
+    if q > life { return }
+    let ix = std.f32.floor(x).to_i32()
+    let iy = std.f32.floor(y).to_i32()
+    if hash_u32(ix * 97 + iy * 13) * 0.55 + 0.45 * (1.0 - std.f32.min(1.0, near / 6.0)) < smoothstep(0.5, 1.0, q / life) { return } // edges go first
+    let slow = 1.0 - std.f32.exp(-q * (3.2 + 2.0 * h))
+    let out = std.f32.atan2(oy - e.y, ox - e.x)
+    let far = (9.0 + 13.0 * h) * slow
+    let px = ox + std.f32.cos(out) * far + e.vx * 0.16 * slow + std.f32.sin(q * 5.0 + h * 9.0) * 2.0 * q
+    let py = oy + std.f32.sin(out) * far + e.vy * 0.16 * slow - 12.0 * q * q * (1.3 - h)
+    let turn = (h - 0.5) * 9.0 * slow
+    let c = std.f32.cos(turn)
+    let s = std.f32.sin(turn)
+    let rx = px + (x - ox) * c - (y - oy) * s
+    let ry = py + (x - ox) * s + (y - oy) * c
+    plot_px(p, gw, gh, rx, ry)
+    if turn.abs() > 0.2 { plot_px(p, gw, gh, rx + 0.5, ry) } // a turned piece has no holes
 }
 
-/// The full tens, as big as the pond, rising from the deep and broken up by ripples.
+/// A big drop throws up a wall of water with four to seven high points. Each one stretches, thins and
+/// lets go of a bead, which lands with its own ripple. Sometimes the middle answers with a jet.
+pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.Unsafe } {
+    let own = s.seed.to_i32()
+    let peaks = 4 + (pick(own, 40) * 3.99).to_i32()
+    let turn = pick(own, 41) * std.f32.TAU
+    let lean_a = pick(own, 42) * std.f32.TAU // the side it is thrown to
+    let lean = 0.15 + 0.4 * pick(own, 43)
+    let up = std.f32.clamp(s.age / 0.42, 0.0, 1.0)
+    if up < 1.0 {
+        let r0 = 5.0 + 11.0 * ease_out(up)
+        let n = 96i32
+        for i in 0..n {
+            let a = i.to_f32() / n.to_f32() * std.f32.TAU
+            let side = 1.0 + lean * std.f32.cos(a - lean_a)
+            let peak = 0.5 + 0.5 * std.f32.cos((a - turn) * peaks.to_f32() + 0.9 * lobes(own, a))
+            let z = 13.0 * std.f32.sin(up * std.f32.PI) * side * (0.35 + 0.65 * peak * peak)
+            let r = r0 * (0.85 + 0.15 * side) + z * 0.18
+            let x = s.x + std.f32.cos(a) * r
+            let y = s.y + std.f32.sin(a) * r
+            plot_px(p, gw, gh, x, y - z)
+            if std.f32.sin(a) > 0.25 { continue } // the near side stays open, so you see in
+            for k in 1..z.to_i32() { plot_a(p, gw, gh, x, y - z + k.to_f32(), 0.3 * (1.0 - up)) }
+        }
+    }
+    for i in 0..(peaks * 2) {
+        let h = pick(own, i + 50)
+        let main = i < peaks
+        let a = if main { turn + i.to_f32() * std.f32.TAU / peaks.to_f32() + 0.35 * (h - 0.5) } else { pick(own, i + 70) * std.f32.TAU }
+        let side = 1.0 + lean * std.f32.cos(a - lean_a)
+        let from = 0.05 + 0.09 * pick(own, i + 90)
+        let fly = (0.42 + 0.3 * h) * (0.8 + 0.2 * side)
+        let t = s.age - from
+        if t < 0.0 { continue }
+        let u = std.f32.min(1.0, t / fly)
+        let far = 6.0 + (if main { 14.0 + 14.0 * h } else { 8.0 + 20.0 * h }) * side * u
+        let x = s.x + std.f32.cos(a) * far
+        let y = s.y + std.f32.sin(a) * far
+        if u < 1.0 {
+            let z = 4.0 * u * (1.0 - u) * (if main { 11.0 + 9.0 * h } else { 5.0 + 8.0 * h }) * side
+            let size = if main { 1.3 + 1.0 * pick(own, i + 110) } else { 1.0 }
+            if main && u < 0.36 { // still hanging on by a thread
+                let back = 6.0 + (far - 6.0) * 0.6
+                line_px(p, gw, gh, s.x + std.f32.cos(a) * back, s.y + std.f32.sin(a) * back - z * 0.62, x, y - z, false)
+            }
+            disc_px(p, gw, gh, x, y - z, size, 2.0)
+        } else {
+            let q = (t - fly) / 0.42
+            if q < 1.0 { ring_px(p, gw, gh, x, y, 1.0 + (if main { 5.5 } else { 3.0 }) * ease_out(q), 1.2 * (1.0 - q), 0.1, i, false) }
+        }
+    }
+    let j = (s.age - 0.32) / (0.4 + 0.12 * pick(own, 44))
+    if pick(own, 45) > 0.4 && j > 0.0 && j < 1.0 {
+        let high = (8.0 + 12.0 * pick(own, 46)) * std.f32.sin(j * std.f32.PI)
+        for k in 0..high.to_i32() {
+            let q = k.to_f32() / 20.0
+            let x = s.x + lean * 9.0 * std.f32.cos(lean_a) * q * j
+            plot_a(p, gw, gh, x, s.y - k.to_f32(), 2.0)
+            if q < 0.3 { plot_a(p, gw, gh, x + 1.0, s.y - k.to_f32(), 2.0) }
+        }
+        disc_px(p, gw, gh, s.x + lean * 4.0 * std.f32.cos(lean_a) * j, s.y - high, 1.7, 2.0)
+    }
+}
+
+/// The full tens, as big as the pond. Every block floats up on its own, bumps into place, rides the
+/// ripples, and sinks again in no fixed order.
 pub fn draw_number(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let d = since_ten(w)
     if d >= NUMBER_DUR || w.dead != 0 { return }
-    let alpha = 0.3 * std.f32.min(1.0, d * 3.0) * std.f32.clamp((NUMBER_DUR - d) * 1.4, 0.0, 1.0)
-    let n = (std.f32.floor(w.run_time / 10.0).to_u32() * 10) % 1000
+    let tens = std.f32.floor(w.run_time / 10.0).to_u32()
+    let own = w.run_id.to_i32() * 53 + tens.to_i32() * 17
+    let n = (tens * 10) % 1000
     let digits: i32 = if n >= 100 { 3 } else { 2 }
     let k: f32 = if digits == 3 { 13.0 } else { 18.0 }
     let x0 = (W.to_f32() - (digits * 4 - 1).to_f32() * k) * 0.5
-    let y0 = (H.to_f32() - 5.0 * k) * 0.5 + (1.0 - ease_out(d * 1.6)) * 20.0
+    let y0 = (H.to_f32() - 5.0 * k) * 0.5
     let ds: [u32; 3] = if digits == 3 { [n / 100, (n / 10) % 10, 0] } else { [n / 10, 0, 0] }
-    for y in 60..185i32 {
-        for x in 0..W.to_i32() {
-            if alpha <= bayer(x, y) { continue }
-            let fx = x.to_f32()
-            let fy = y.to_f32()
-            let to = ripple_push(w, fx, fy)
-            let c = std.f32.floor((fx - (to.x - fx) * 2.2 - x0) / k).to_i32()
-            let r = std.f32.floor((fy - (to.y - fy) * 2.2 - y0) / k).to_i32()
-            if c < 0 || r < 0 || r > 4 || c >= digits * 4 || (c & 3) == 3 { continue }
-            let g = glyph_bits((48 + ds[(c / 4).to_u64()]).to_u8())
-            if ((g >> (14 - (r * 3 + (c & 3))).to_u32()) & 1) != 0 { plot_px(p, gw, gh, fx, fy) }
+    for c in 0..(digits * 4) {
+        if (c & 3) == 3 { continue }
+        let g = glyph_bits((48 + ds[(c / 4).to_u64()]).to_u8())
+        for r in 0..5i32 {
+            if ((g >> (14 - (r * 3 + (c & 3))).to_u32()) & 1) == 0 { continue }
+            let one = c * 5 + r
+            let in_t = (d - 0.4 * pick(own, one)) / 0.55
+            let out_t = std.f32.clamp((d - 1.75 - 0.4 * pick(own, one + 100)) / 0.4, 0.0, 1.0)
+            if in_t <= 0.0 || out_t >= 1.0 { continue }
+            let set = 1.0 - ease_back(in_t)
+            let bx = x0 + c.to_f32() * k + set * 30.0 * (pick(own, one + 200) - 0.5) + 0.9 * wave(own, one, d * 1.6)
+            let by = y0 + r.to_f32() * k + set * (16.0 + 26.0 * pick(own, one + 300)) + 0.9 * wave(own, one + 60, d * 1.6) + 7.0 * out_t * out_t
+            let alpha = 0.3 * std.f32.min(1.0, in_t * 2.0) * (1.0 - out_t)
+            let half = k * 0.5 * (1.0 - 0.3 * out_t)
+            let mx = bx + k * 0.5
+            let my = by + k * 0.5
+            for y in (my - half - 5.0).to_i32()..(my + half + 5.0).to_i32() {
+                for x in (mx - half - 5.0).to_i32()..(mx + half + 5.0).to_i32() {
+                    if alpha <= bayer(x, y) { continue }
+                    let fx = x.to_f32()
+                    let fy = y.to_f32()
+                    let to = ripple_push(w, fx, fy)
+                    if (fx - (to.x - fx) * 2.2 + 0.5 - mx).abs() <= half && (fy - (to.y - fy) * 2.2 + 0.5 - my).abs() <= half { plot_px(p, gw, gh, fx, fy) }
+                }
+            }
         }
     }
 }
 
-/// Something huge, under the pond. It passes another way each time.
+/// Something huge, under the pond. Each flash shows another one, on another way across, and never
+/// the same kind twice in a row: a long-backed one, a ray on its wings, a serpent.
 fn in_beast(w: World, x: f32, y: f32) -> bool {
     let d = since_flash(w)
-    let odd = (std.f32.floor(w.run_time / 30.0 + 0.5).to_i32() & 1) == 0
-    let sx: f32 = if odd { W.to_f32() - x } else { x }
-    let dx = sx - (82.0 + d * 16.0)
-    let dy = y - (118.0 - d * 8.0)
-    let u = (dx * 0.9004 - dy * 0.435) * 0.5
-    if u < -43.0 || u > 34.0 { return false }
-    let v = ((dx * 0.435 + dy * 0.9004) * 0.5 - 3.0 * std.f32.sin(u * 0.07 + d * 2.0)).abs()
-    if v > 26.0 { return false }
-    if u > -30.0 {
-        let e = (u - 4.0) / (if u > 4.0 { 30.0 } else { 34.0 })
-        if v < 12.5 * std.f32.sqrt(std.f32.max(0.0, 1.0 - e * e)) { return true }
+    let nth = std.f32.floor((w.run_time - 15.0) / 30.0).to_i32()
+    let own = w.run_id.to_i32() * 31 + nth * 7
+    let kind = (w.run_id.to_i32() + nth) % 3
+    let head = (pick(own, 1) - 0.5) * 1.1 + (if pick(own, 2) > 0.5 { std.f32.PI } else { 0.0 }) + 0.25 * d * (pick(own, 3) - 0.5)
+    let far = (d - 0.75) * (15.0 + 9.0 * pick(own, 4))
+    let c = std.f32.cos(head)
+    let s = std.f32.sin(head)
+    let dx = x - (90.0 + 24.0 * (pick(own, 5) - 0.5) + c * far)
+    let dy = y - (120.0 + 60.0 * (pick(own, 6) - 0.5) + s * far)
+    let u = (dx * c + dy * s) * 0.5
+    let v = (dy * c - dx * s) * 0.5
+    let beat = d * (4.0 + 1.5 * pick(own, 7)) + 6.28 * pick(own, 8)
+    if kind == 1 { // the ray: wings that roll from the nose back
+        if u > 20.0 || u < -46.0 || v.abs() > 36.0 { return false }
+        let flap = 5.0 * std.f32.sin(beat - v.abs() * 0.09)
+        let q = v.abs() / 34.0
+        let front = 17.0 - 25.0 * q * q + flap * q - 3.0 * std.f32.exp(-v * v * 0.12)
+        let back = -13.0 + 14.0 * q * q * q + flap * q - 5.0 * std.f32.cos(q * 6.0) * (1.0 - q)
+        if q < 1.0 && u < front && u > back { return true }
+        return u < -8.0 && (v - 5.0 * std.f32.sin(u * 0.13 + beat)).abs() < 1.6 + (u + 46.0) * 0.03
     }
-    if u > 2.0 && u < 14.0 && v > 8.0 && v < 12.0 + (14.0 - u) * 0.9 && u < 14.0 - (v - 11.0) * 0.7 { return true }
-    u < -26.0 && v < (-24.0 - u) * 0.95 && v > (-35.0 - u) * 1.3
+    if kind == 2 { // the serpent
+        if u > 52.0 || u < -60.0 { return false }
+        let grow = std.f32.clamp((52.0 - u) / 40.0, 0.25, 1.0)
+        let mid = 15.0 * grow * std.f32.sin(u * 0.105 + beat)
+        let slope = 1.0 + 0.6 * std.f32.cos(u * 0.105 + beat).abs() * grow
+        let half = 6.4 * std.f32.sqrt(std.f32.clamp((u + 60.0) / 70.0, 0.0, 1.0)) * slope + (if u > 34.0 { 3.4 * std.f32.sqrt(std.f32.max(0.0, 1.0 - (u - 43.0) * (u - 43.0) / 81.0)) } else { 0.0 })
+        if u > 48.0 && (v - mid).abs() > 5.0 { return false }
+        return (v - mid).abs() < half
+    }
+    // the long back: a slow bend runs down it, the narrow end follows late
+    if u < -46.0 || u > 34.0 { return false }
+    let q = std.f32.max(0.0, (20.0 - u) / 60.0)
+    let b = (v - 11.0 * q * q * std.f32.sin(beat - 2.6 * q)).abs()
+    if u > -32.0 {
+        let e = (u - 4.0) / (if u > 4.0 { 30.0 } else { 36.0 })
+        if b < 12.5 * std.f32.sqrt(std.f32.max(0.0, 1.0 - e * e)) { return true }
+    }
+    let row = 2.5 * std.f32.sin(beat - 0.6)
+    if u > 1.0 && u < 14.0 + row && b > 8.0 && b < 13.0 + (14.0 - u) * 0.9 && u < 14.0 + row - (b - 11.0) * 0.8 { return true }
+    u < -26.0 && b < (-24.0 - u) * 0.95 && b > (-36.0 - u) * 1.3
 }
 
 pub fn glowing(w: World) -> bool { since_flash(w) < GLOW_DUR && w.dead == 0 }
@@ -257,14 +362,26 @@ pub fn draw_flash(p: std.ffi.MutPtr<u8>, gw: u64, w: World) needs { std.Unsafe }
     }
 }
 
-/// The frozen frame of a hit: rays out of the fish, black on white (calm keeps it dark).
+/// The frozen frame of a hit: rays away from what hit you, black on white (calm keeps it dark).
 pub fn draw_freeze(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    for i in 0..18i32 {
-        let a = i.to_f32() / 18.0 * std.f32.TAU
-        let r = 15.0 + (i % 3).to_f32() * 4.0
-        while r < 260.0 {
-            if hash_u32(i * 31 + (r / 5.0).to_i32()) > 0.3 { plot_px(p, gw, gh, w.fish.x + std.f32.cos(a) * r, w.fish.y + std.f32.sin(a) * r) }
-            r = r + 1.0
+    let own = place_seed(w.fish.x, w.fish.y)
+    let n = 15 + (pick(own, 1) * 8.99).to_i32()
+    for i in 0..n {
+        let a = w.hit_a + (i.to_f32() + 0.8 * (pick(own, i + 10) - 0.5)) / n.to_f32() * std.f32.TAU
+        let away = 0.5 + 0.5 * std.f32.cos(a - w.hit_a)
+        let r = 13.0 + 7.0 * pick(own, i + 40)
+        let long = 30.0 + 60.0 * pick(own, i + 70) + 260.0 * away * away
+        let wide = away > 0.8
+        while r < long {
+            let run = 3.0 + 16.0 * pick(own, i * 13 + (r / 9.0).to_i32() + 100)
+            for k in 0..run.to_i32() {
+                let q = r + k.to_f32()
+                let x = w.fish.x + std.f32.cos(a) * q
+                let y = w.fish.y + std.f32.sin(a) * q
+                plot_px(p, gw, gh, x, y)
+                if wide && q < long * 0.6 { plot_px(p, gw, gh, x + 1.0, y) }
+            }
+            r = r + run + 2.0 + 7.0 * pick(own, i * 17 + (r / 9.0).to_i32() + 300)
         }
     }
     if w.calm != 0 { return }
@@ -279,13 +396,22 @@ pub fn iris_radius(w: World) -> f32 {
     270.0 * std.f32.pow(c, 0.8) + hold
 }
 
+/// The light closes round the fish like water, not like a lens: its edge runs in tongues that swing and calm down.
 pub fn draw_iris(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    let r = iris_radius(w)
+    let r0 = iris_radius(w)
+    let own = place_seed(w.fish.x, w.fish.y)
+    let turn = w.dead_t * (1.4 * pick(own, 2) - 0.7)
     for y in 0..H.to_i32() {
         for x in 0..W.to_i32() {
-            let q = std.f32.hypot(x.to_f32() + 0.5 - w.fish.x, y.to_f32() + 0.5 - w.fish.y)
+            let dx = x.to_f32() + 0.5 - w.fish.x
+            let dy = y.to_f32() + 0.5 - w.fish.y
+            let q = std.f32.hypot(dx, dy)
+            if q > r0 * 1.3 + 2.0 { clear_px(p, gw, gh, x, y); continue }
+            if q < r0 - 9.0 { continue }
+            let a = std.f32.atan2(dy, dx)
+            let r = r0 * (1.13 + 0.11 * lobes(own, a + turn) + 0.045 * std.f32.sin(a * 9.0 + w.dead_t * 7.0))
             if q > r { clear_px(p, gw, gh, x, y) }
-            else if r > 1.0 && (q > r - 2.2 || (q > r - 9.0 && 0.35 * (1.0 - (r - q) / 9.0) > bayer(x, y))) { plot_px(p, gw, gh, x.to_f32(), y.to_f32()) }
+            else if r0 > 1.0 && (q > r - 2.2 || (q > r - 9.0 && 0.35 * (1.0 - (r - q) / 9.0) > bayer(x, y))) { plot_px(p, gw, gh, x.to_f32(), y.to_f32()) }
         }
     }
 }

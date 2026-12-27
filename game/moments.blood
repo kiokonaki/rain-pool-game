@@ -67,7 +67,8 @@ fn heavy_ring(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, r: f32, a
     for k in 0..3i32 { ring_px(p, gw, gh, x, y, std.f32.max(0.5, r - 0.8 * k.to_f32()), alpha, 0.0, 3, false) }
 }
 
-/// The best time, top right, until you beat it: then its digits drop into the pond one by one.
+/// The best time, top right, until you beat it: then its digits come loose one by one, swing down like
+/// leaves and land where they like.
 pub fn draw_record(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if !has_record(w) { return }
     let d = since_record(w)
@@ -75,31 +76,55 @@ pub fn draw_record(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
         draw_prefix_ms(p, gw, gh, "HI ", w.board[0].ms, W.to_i32() - 3, 3, 1, 2)
         return
     }
-    if d > 3.0 { return }
+    if d > 3.6 { return }
     let buf: [u8; 24] = [32u8; 24]
     buf[0] = 72u8
     buf[1] = 73u8
     let n = push_fmt_ms(mut buf, 3, w.board[0].ms)
     let left = W.to_i32() - 2 - n.to_i32() * 4
+    let own = w.run_id.to_i32() * 101 + (w.board[0].ms % 9973).to_i32()
     for i in 0..n {
         if buf[i] == 32u8 { continue }
         let one: [u8; 24] = [32u8; 24]
         one[0] = buf[i]
         let k = i.to_i32()
-        let q = d - 0.1 - 0.09 * k.to_f32()
+        let q = d - 0.1 - 0.75 * pick(own, k)
+        let fall = 0.75 + 0.55 * pick(own, k + 20)
         let x0 = (left + k * 4).to_f32()
-        let x1 = x0 - 4.0 - hash_u32(k * 3) * 50.0
-        let y1 = 40.0 + hash_u32(k * 7 + 2) * 60.0
+        let x1 = x0 - 6.0 - pick(own, k + 40) * 78.0
+        let y1 = 36.0 + pick(own, k + 60) * 74.0
         if q < 0.0 {
-            draw_text_buf(p, gw, gh, one, 1, left + k * 4 + (std.f32.floor(d * 24.0).to_i32() + k) % 2, 3, 1, 0)
-        } else if q < 0.55 {
-            let u = q / 0.55
-            draw_text_buf(p, gw, gh, one, 1, (x0 + (x1 - x0) * u).to_i32(), (3.0 + (y1 - 3.0) * u * u).to_i32(), if u < 0.5 { 3 } else { 2 }, 0)
+            let shake = std.f32.min(1.0, d * 3.0) * std.f32.sin(d * 40.0 + k.to_f32() * 2.0)
+            draw_text_buf(p, gw, gh, one, 1, left + k * 4 + std.f32.round(shake * 0.8).to_i32(), 3, 1, 0)
+        } else if q < fall {
+            let u = q / fall
+            let ph = u * (7.0 + 5.0 * pick(own, k + 80)) + pick(own, k + 90) * 6.28
+            let swing = (4.0 + 8.0 * pick(own, k + 100)) * std.f32.sin(u * std.f32.PI)
+            leaf(p, gw, gh, buf[i], x0 + (x1 - x0) * u + swing * std.f32.sin(ph), 5.0 + (y1 - 5.0) * (0.35 * u + 0.65 * u * u) - 2.5 * std.f32.cos(ph * 2.0) * std.f32.sin(u * std.f32.PI), 0.9 * std.f32.cos(ph) * std.f32.sin(u * std.f32.PI), if u < 0.6 { 2.4 } else { 1.7 })
         } else {
-            let a = (q - 0.55) / 0.8
+            let a = (q - fall) / 0.8
             if a < 1.0 {
-                ring_px(p, gw, gh, x1 + 1.0, y1 + 2.0, 1.0 + 13.0 * ease_out(a), 1.35 * (1.0 - a), 0.1 + 0.5 * a, k, false)
-                if a < 0.3 { draw_text_buf(p, gw, gh, one, 1, x1.to_i32(), y1.to_i32(), 1, 0) }
+                wob_ring(p, gw, gh, x1, y1, 1.0 + (9.0 + 7.0 * pick(own, k + 110)) * ease_out(a), 1.35 * (1.0 - a), 0.1 + 0.5 * a, own + k, wobble(a), false)
+                if a < 0.35 { leaf(p, gw, gh, buf[i], x1, y1 + 3.0 * a, 0.0, 1.0 - a) }
+            }
+        }
+    }
+}
+
+/// One digit, tilted, around its middle.
+fn leaf(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ch: u8, x: f32, y: f32, tilt: f32, k: f32) needs { std.Unsafe } {
+    let g = glyph_bits(ch)
+    let c = std.f32.cos(tilt)
+    let s = std.f32.sin(tilt)
+    let reach = std.f32.ceil(k * 3.2).to_i32()
+    for pass in 0..2u32 {
+        for j in -reach..=reach {
+            for i in -reach..=reach {
+                let u = std.f32.floor((i.to_f32() * c + j.to_f32() * s) / k + 1.5).to_i32()
+                let v = std.f32.floor((j.to_f32() * c - i.to_f32() * s) / k + 2.5).to_i32()
+                if u < 0 || v < 0 || u > 2 || v > 4 || ((g >> (14 - (v * 3 + u)).to_u32()) & 1) == 0 { continue }
+                if pass == 1 { plot_px(p, gw, gh, x + i.to_f32(), y + j.to_f32()); continue }
+                for a in -1..=1i32 { for b in -1..=1i32 { clear_px(p, gw, gh, std.f32.floor(x).to_i32() + i + a, std.f32.floor(y).to_i32() + j + b) } }
             }
         }
     }
@@ -134,25 +159,42 @@ pub fn draw_clock(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
 }
 
 /// Two enemies met: the pond holds for a blink, then one heavy ring rolls out.
-pub fn crash(mut w: World, x: f32, y: f32) {
+pub fn crash(mut w: World, x: f32, y: f32, along: f32) {
     if w.dead != 0 { return }
     w.crash_x = x
     w.crash_y = y
     w.crash_t = 0.0
+    w.crash_a = along
     w.hold_t = HOLD_DUR
 }
 
+/// The rays of a crash run along the line the two met on. The ring starts squeezed and springs round.
 pub fn draw_crash(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    let own = place_seed(w.crash_x, w.crash_y)
     if w.hold_t > 0.0 {
-        for i in 0..10i32 {
-            let a = i.to_f32() / 10.0 * std.f32.TAU + 0.3
-            for r in 11..(if i % 2 == 0 { 26i32 } else { 17i32 }) {
-                plot_px(p, gw, gh, w.crash_x + std.f32.cos(a) * r.to_f32(), w.crash_y + std.f32.sin(a) * r.to_f32())
+        let n = 9 + (pick(own, 1) * 5.99).to_i32()
+        for i in 0..n {
+            let a = w.crash_a + (i.to_f32() + 0.7 * (pick(own, i + 10) - 0.5)) / n.to_f32() * std.f32.TAU
+            let along = std.f32.cos(a - w.crash_a).abs()
+            let long = 5.0 + 6.0 * pick(own, i + 30) + 17.0 * along * along * along
+            let kink = (pick(own, i + 50) - 0.5) * 0.5
+            for r in 0..(long * ease_out(1.0 - w.hold_t / HOLD_DUR + 0.45)).to_i32() {
+                let f = a + kink * r.to_f32() / long
+                let q = 10.0 + r.to_f32()
+                plot_px(p, gw, gh, w.crash_x + std.f32.cos(f) * q, w.crash_y + std.f32.sin(f) * q)
+                if r.to_f32() < long * 0.35 { plot_px(p, gw, gh, w.crash_x + std.f32.cos(f) * q + 1.0, w.crash_y + std.f32.sin(f) * q) }
             }
         }
     } else if w.crash_t < 0.9 {
         let u = w.crash_t / 0.9
-        heavy_ring(p, gw, gh, w.crash_x, w.crash_y, 8.0 + 48.0 * ease_out(u), 1.3 * (1.0 - u))
+        let squeeze = 0.42 * std.f32.exp(-w.crash_t * 6.0) * std.f32.cos(w.crash_t * 19.0)
+        let r = 8.0 + 48.0 * ease_out(u)
+        let n = (r * 14.0).to_i32()
+        for i in 0..n {
+            let a = i.to_f32() / n.to_f32() * std.f32.TAU
+            let k = r * (1.0 - squeeze * std.f32.cos(2.0 * (a - w.crash_a)) + 0.07 * lobes(own, a))
+            for t in 0..3i32 { plot_a(p, gw, gh, w.crash_x + (k - 0.8 * t.to_f32()) * std.f32.cos(a), w.crash_y + (k - 0.8 * t.to_f32()) * std.f32.sin(a), 1.3 * (1.0 - u)) }
+        }
     }
 }
 
@@ -195,22 +237,6 @@ pub fn draw_strikes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     }
 }
 
-/// How far down the eel the light is, in segments.
-pub fn eel_pulse(clock: f32) -> f32 { std.f32.rem_euclid(clock * 20.0, 28.0) - 2.0 }
-
-/// The eel's light on the water, under the drops.
-pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    for j in 0..MAX_ENEMIES {
-        let e = w.enemies[j]
-        if e.active == 0 || e.dead != 0 || e.age < 0.0 || e.kind != KIND_EEL { continue }
-        let at = eel_pulse(w.clock_t)
-        for i in 0..w.eel_segs_len.to_u64() {
-            let d = (i.to_f32() - at).abs()
-            if d < 3.0 { disc_px(p, gw, gh, w.eel_segs[i].x, w.eel_segs[i].y, 9.0 - d * 1.5, 0.42 - d * 0.1) }
-        }
-    }
-}
-
 /// Where you sank last time, and how long you had lasted.
 pub fn leave_bones(mut w: World, x: f32, y: f32, ms: u32) {
     w.bones_ms = ms
@@ -218,12 +244,16 @@ pub fn leave_bones(mut w: World, x: f32, y: f32, ms: u32) {
     w.bones_y = std.f32.clamp(y, 30.0, H.to_f32() - 24.0)
 }
 
+/// The last fish, a loose chain on the floor of the pond. Its skull is caught; spine and tail follow the
+/// current and every passing wave, late. Each skeleton broke in its own way, and now and then its jaw moves.
 pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if w.bones_ms == 0 || (w.mode == MODE_PLAY && w.arrive_t < 0.0) { return }
-    let at = ripple_push(w, w.bones_x, w.bones_y)
-    let a = 0.35 + (at.y - w.bones_y) * 0.12 + 0.05 * std.f32.sin(w.clock_t * 2.0)
+    let own = (w.bones_ms % 100000).to_i32()
+    let t = w.clock_t
+    let a = 0.9 * (pick(own, 1) - 0.5) + 0.12 * wave(own, 2, t * 0.35)
     let c = std.f32.cos(a)
     let s = std.f32.sin(a)
+    let lost = (pick(own, 3) * 8.0).to_i32() // the rib that broke off
     // spine, four pairs of ribs, the tail: from (u, v) to (u, v) along the fish
     let bones: [[f32; 4]; 13] = [
         [-8.0, 0.0, 5.0, 0.0],
@@ -233,21 +263,39 @@ pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     ]
     for i in 0..13u64 {
         let b = bones[i]
+        let rib = i.to_i32() - 1
+        let open = if rib >= 0 && rib < 8 { 1.0 + 0.16 * std.f32.sin(t * 1.9 - b[2] * 0.5) } else { 1.0 }
         for k in 0..=14i32 {
             let f = k.to_f32() / 14.0
             let u = b[0] + (b[2] - b[0]) * f
-            let v = b[1] + (b[3] - b[1]) * f
-            plot_a(p, gw, gh, at.x + u * c - v * s, at.y + u * s + v * c, 0.75)
+            let v = (b[1] + (b[3] - b[1]) * f) * open
+            if rib == lost {
+                u = u - 2.0
+                v = v * 1.0 + (if b[1] > 0.0 { 3.4 } else { -3.4 })
+            }
+            let q = (5.0 - u) / 16.0
+            v = v + q * q * (4.6 * wave(own, 4, t * 0.6 - q * 0.8) + 1.3 * std.f32.sin(t * 2.1 - q * 3.0))
+            let x = w.bones_x + u * c - v * s
+            let y = w.bones_y + u * s + v * c
+            let to = ripple_push(w, x, y)
+            let give = 0.25 + 0.85 * std.f32.clamp(q, 0.0, 1.0)
+            plot_a(p, gw, gh, x + (to.x - x) * give, y + (to.y - y) * give, 0.75)
         }
     }
-    for k in 0..14i32 {
-        let q = k.to_f32() / 14.0 * std.f32.TAU
+    let gape = 0.75 * smoothstep(0.55, 0.85, wave(own, 5, t * 0.8))
+    let at = ripple_push(w, w.bones_x + 8.0 * c, w.bones_y + 8.0 * s)
+    let sx = w.bones_x + (at.x - w.bones_x - 8.0 * c) * 0.25
+    let sy = w.bones_y + (at.y - w.bones_y - 8.0 * s) * 0.25
+    for k in 0..18i32 {
+        let q = k.to_f32() / 18.0 * std.f32.TAU
         let u = 8.0 + 3.4 * std.f32.cos(q)
         let v = 2.8 * std.f32.sin(q)
-        plot_px(p, gw, gh, at.x + u * c - v * s, at.y + u * s + v * c)
+        if gape > 0.1 && std.f32.cos(q) > 0.55 - 0.3 * gape && v.abs() < 1.6 { continue } // the mouth opens
+        v = v * (1.0 + 0.35 * gape * std.f32.max(0.0, std.f32.cos(q)))
+        plot_px(p, gw, gh, sx + u * c - v * s, sy + u * s + v * c)
     }
-    plot_px(p, gw, gh, at.x + 9.0 * c + s, at.y + 9.0 * s - c)
-    draw_ms(p, gw, gh, w.bones_ms, at.x.to_i32(), at.y.to_i32() + 9, 1, 1)
+    plot_px(p, gw, gh, sx + 8.0 * c + s, sy + 8.0 * s - c)
+    draw_ms(p, gw, gh, w.bones_ms, w.bones_x.to_i32(), w.bones_y.to_i32() + 11, 1, 1)
 }
 
 /// When line i of the top 10 lands: worst first, yours last.

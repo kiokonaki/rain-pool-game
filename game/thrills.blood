@@ -36,6 +36,7 @@ pub fn tick_slap(mut w: World, dt: f32) {
         w.slap_side = i.to_u32()
         w.slap_x = f.x
         w.slap_y = f.y
+        w.slap_drift = std.f32.clamp((if i < 2 { f.vy } else { f.vx }) / 60.0, -1.0, 1.0)
         w.jelly = 0.6
     }
     if clear { w.slap_ready = 1 }
@@ -63,43 +64,66 @@ pub fn draw_beat(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
     if w.beat < 0.5 { ring_px(p, gw, gh, w.fish.x, w.fish.y, 5.0 + 14.0 * w.beat, 1.0 - 2.0 * w.beat, 0.0, 2, false) }
 }
 
-/// Beads thrown in a fan, `wide` to each side of `a`.
-fn fan(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32, wide: f32, t: f32) needs { std.Unsafe } {
-    if t > 0.75 { return }
-    for i in 0..15i32 {
-        let h = hash_u32(i * 5)
-        let life = 0.35 + 0.4 * h
-        if t > life { continue }
-        let b = a - wide + 2.0 * wide * i.to_f32() / 14.0
-        let s = (20.0 + 34.0 * hash_u32(i + 60)) * (1.0 - std.f32.exp(-t * 4.0))
+/// Water thrown one way: a skin of it that tears into beads of all sizes. `own` is this one's seed.
+fn fan(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32, wide: f32, t: f32, own: i32) needs { std.Unsafe } {
+    if t > 0.95 { return }
+    let n = 11 + (pick(own, 1) * 6.99).to_i32()
+    let lean = (pick(own, 2) - 0.5) * 0.5
+    let lx: f32 = 0.0
+    let ly: f32 = 0.0
+    for i in 0..n {
+        let h = pick(own, i * 3 + 5)
+        let life = 0.32 + 0.38 * h
+        let q = i.to_f32() / (n - 1).to_f32() * 2.0 - 1.0
+        let b = a + lean + wide * q + 0.16 * (pick(own, i * 3 + 6) - 0.5)
+        let push = 16.0 + 30.0 * pick(own, i * 3 + 7) + 14.0 * (1.0 - q * q) // hardest in the middle
+        let u = std.f32.min(t, life)
+        let s = push * (1.0 - std.f32.exp(-u * 4.0))
         let px = x + std.f32.cos(b) * s
-        let py = y + std.f32.sin(b) * s - 9.0 * std.f32.sin(t / life * std.f32.PI)
-        plot_px(p, gw, gh, px, py)
-        if h > 0.4 && t < life * 0.6 {
-            plot_px(p, gw, gh, px + 1.0, py)
-            plot_px(p, gw, gh, px, py + 1.0)
-            plot_px(p, gw, gh, px + 1.0, py + 1.0)
+        let gy = y + std.f32.sin(b) * s
+        let py = gy - (6.0 + 9.0 * h) * std.f32.sin(u / life * std.f32.PI)
+        if t < life {
+            if i > 0 && t < 0.07 + 0.13 * pick(own, i + 80) { line_px(p, gw, gh, lx, ly, px, py, false) }
+            disc_px(p, gw, gh, px, py, (1.0 + 1.2 * h) * (1.0 - 0.35 * t / life), 2.0)
+        } else if h > 0.35 && t < life + 0.25 {
+            let r = (t - life) / 0.25
+            ring_px(p, gw, gh, px, gy, 1.0 + 3.0 * r, 1.2 - 1.1 * r, 0.0, i, false)
         }
+        lx = px
+        ly = py
     }
 }
 
-/// The spray of a hard turn, and the water that climbs the wall you hit.
+/// The spray of a hard turn. At a wall, the water splits into two streams that climb and run apart,
+/// the longer one going the way you were going, and slide back down.
 pub fn draw_spray(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    fan(p, gw, gh, w.turn_x, w.turn_y, w.turn_a, 0.75, w.turn_t)
-    if w.slap_t > 0.75 { return }
+    fan(p, gw, gh, w.turn_x, w.turn_y, w.turn_a, 0.6 + 0.3 * pick(place_seed(w.turn_x, w.turn_y), 3), w.turn_t, place_seed(w.turn_x, w.turn_y))
+    if w.slap_t > 0.95 { return }
+    let own = place_seed(w.slap_x, w.slap_y)
     let away: [f32; 4] = [0.0, std.f32.PI, std.f32.HALF_PI, -std.f32.HALF_PI]
-    fan(p, gw, gh, w.slap_x, w.slap_y, away[w.slap_side.to_u64()], 1.25, w.slap_t)
-    if w.slap_t > 0.6 { return }
-    for k in -28..=28i32 {
-        let q = k.to_f32() / 16.0
-        let high = 7.0 * std.f32.exp(-q * q) * std.f32.sin(w.slap_t / 0.6 * std.f32.PI)
+    let drift = w.slap_drift
+    let flat: f32 = if w.slap_side < 2 { 1.0 } else { 0.0 }
+    let bias = drift * 0.6 * (if w.slap_side == 0 || w.slap_side == 3 { 1.0 } else { -1.0 })
+    fan(p, gw, gh, w.slap_x, w.slap_y, away[w.slap_side.to_u64()] + bias, 1.0, w.slap_t, own)
+    let life = 0.75
+    if w.slap_t > life { return }
+    let u = w.slap_t / life
+    for k in -44..=44i32 {
+        let along = k.to_f32()
+        let high: f32 = 0.0
+        for side in 0..2i32 {
+            let v = side.to_f32() * 2.0 - 1.0
+            let share = 0.5 + 0.5 * v * drift
+            let q = (along - v * (4.0 + 34.0 * share * ease_out(u))) / (6.0 + 6.0 * u)
+            high = high + (4.0 + 8.0 * share) * std.f32.exp(-q * q)
+        }
+        high = high * std.f32.sin(std.f32.sqrt(u) * std.f32.PI) * (1.0 + 0.45 * wave(own, 9, along * 0.27 + u * 2.0))
         for j in 0..std.f32.ceil(high).to_i32() {
             let d = j.to_f32()
-            let a: f32 = if d > high - 1.5 { 2.0 } else { 0.5 }
-            if w.slap_side == 0 { plot_a(p, gw, gh, d, w.slap_y + k.to_f32(), a) }
-            else if w.slap_side == 1 { plot_a(p, gw, gh, W.to_f32() - 1.0 - d, w.slap_y + k.to_f32(), a) }
-            else if w.slap_side == 2 { plot_a(p, gw, gh, w.slap_x + k.to_f32(), d, a) }
-            else { plot_a(p, gw, gh, w.slap_x + k.to_f32(), H.to_f32() - 1.0 - d, a) }
+            let a: f32 = if d > high - 1.6 { 2.0 } else { 0.45 }
+            let wx = if w.slap_side == 0 { d } else { W.to_f32() - 1.0 - d }
+            let wy = if w.slap_side == 2 { d } else { H.to_f32() - 1.0 - d }
+            if flat > 0.0 { plot_a(p, gw, gh, wx, w.slap_y + along, a) } else { plot_a(p, gw, gh, w.slap_x + along, wy, a) }
         }
     }
 }
@@ -116,32 +140,40 @@ pub fn draw_streak(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, d: Drop) needs { std
     disc_px(p, gw, gh, x, y, if d.big != 0 { 3.0 } else { 1.6 }, 2.0)
 }
 
+/// It comes up on a curve, its own each time, and is always exactly where it bites once it is up.
+pub fn rise_path(e: Enemy, u: f32) -> (f32, f32) {
+    let own = enemy_seed(e)
+    let far = std.f32.clamp(1.0 - u, 0.0, 1.0)
+    let a = pick(own, 13) * std.f32.TAU + (pick(own, 14) - 0.5) * 5.0 * u
+    (std.f32.cos(a) * 11.0 * far * std.f32.sqrt(far), std.f32.sin(a) * 11.0 * far * std.f32.sqrt(far))
+}
+
 /// Everything under the surface, in grey: the ghost of your best run, and enemies on their way up.
 /// It is painted first, on an empty grid, so all else covers it.
 pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     draw_eaters(p, gw, gh, w)
     if w.ghost != 0 && w.ghost_t < 0.9 {
-        let g = w.fish
-        g.x = w.ghost_x
-        g.y = w.ghost_y
-        g.ang = w.ghost_a + w.ghost_t * 3.0
-        draw_fish(p, gw, gh, g, w.clock_t, 1.0 - w.ghost_t / 0.9, FISH_SCALE, 1.2)
+        let g = limp(w.ghost_x, w.ghost_y, w.ghost_a + w.ghost_t * 3.0, w.clock_t * 1.4)
+        draw_fish(p, gw, gh, g, 1.0 - w.ghost_t / 0.9, FISH_SCALE, 1.2)
     }
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
         if e.active == 0 || e.dead != 0 || e.age >= 0.0 { continue }
         let u = 1.0 + e.age / RISE
         let k = 2.4 - 1.4 * u
+        let (ox, oy) = rise_path(e, u)
+        let far = 1.0 - u
+        let roll = far * 0.7 * std.f32.sin(u * (5.0 + 4.0 * pick(enemy_seed(e), 12)))
         let (long, wide): (f32, f32) = if e.kind == KIND_HUNTER { (5.4, 2.9) } else if e.kind == KIND_PUFFER { (4.0, 4.0) } else if e.kind == KIND_SCHOOL { (6.0, 5.0) } else { (12.0, 2.6) }
-        let c = std.f32.cos(e.ang)
-        let s = std.f32.sin(e.ang)
+        let c = std.f32.cos(e.ang + roll)
+        let s = std.f32.sin(e.ang + roll)
         for dy in -32..=32i32 {
             for dx in -32..=32i32 {
                 let a = (dx.to_f32() * c + dy.to_f32() * s) / k
-                let b = (dy.to_f32() * c - dx.to_f32() * s) / k + std.f32.sin(a * 0.3 + w.clock_t * 7.0) * 0.5
+                let b = (dy.to_f32() * c - dx.to_f32() * s) / k + std.f32.sin(a * 0.32 + w.clock_t * 9.0) * (0.5 + 1.1 * std.f32.clamp(-a / 8.0, 0.0, 1.0))
                 let body = (a / long) * (a / long) + (b / wide) * (b / wide) < 1.0
                 let tail = e.kind == KIND_HUNTER && a < -4.3 && a > -9.0 && b.abs() < (-a - 3.9) * 0.8
-                if body || tail { plot_a(p, gw, gh, e.x + dx.to_f32(), e.y + dy.to_f32(), 0.25 + 0.75 * u) }
+                if body || tail { plot_a(p, gw, gh, e.x + ox + dx.to_f32(), e.y + oy + dy.to_f32(), 0.25 + 0.75 * u) }
             }
         }
     }
@@ -149,18 +181,32 @@ pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
     for i in 0..(gw * gh) { if p.read_at(i * 4) == 1 { p.write_at(i * 4, INK_DEEP) } }
 }
 
-/// Bubbles over a rising enemy, the ring as it breaks the surface, and the ghost going under.
+/// Bubbles off the shoulder of a rising enemy, the ring as it breaks the surface, and the ghost going under.
 pub fn draw_rising(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
-        if e.active == 0 || e.dead != 0 || e.age > 0.45 { continue }
-        for b in 0..7i32 {
-            let d = e.age + RISE - 0.08 * b.to_f32()
-            if d > 0.0 && d < 0.4 {
-                ring_px(p, gw, gh, e.x - 9.0 + 18.0 * hash_u32(b + i.to_i32() * 11), e.y - 7.0 + 14.0 * hash_u32(b + 40 + i.to_i32() * 7), 0.6 + 6.0 * d, 1.4 - 2.4 * d, 0.0, 1, false)
+        if e.active == 0 || e.dead != 0 || e.age > 0.6 { continue }
+        let own = enemy_seed(e)
+        for b in 0..(5 + (pick(own, 11) * 4.99).to_i32()) {
+            let h = pick(own, b + 20)
+            let from = 0.5 * pick(own, b + 40)
+            let d = e.age + RISE - from
+            let life = 0.35 + 0.3 * h
+            if d <= 0.0 || d >= life { continue }
+            let (ox, oy) = rise_path(e, from / RISE)
+            let f = e.ang + (pick(own, b + 60) - 0.5) * 3.4
+            let x = e.x + ox + std.f32.cos(f) * (6.0 + 8.0 * d) + 2.0 * std.f32.sin(d * 13.0 + h * 9.0)
+            let y = e.y + oy + std.f32.sin(f) * (6.0 + 8.0 * d) - 20.0 * d * d - 5.0 * d
+            let q = d / life
+            if q < 0.85 { ring_px(p, gw, gh, x, y, (0.8 + 2.6 * h) * (0.5 + 0.7 * q), 1.8 - 0.8 * q, 0.0, 1, false) }
+            else { ring_px(p, gw, gh, x, y, 2.6 + 2.0 * h, 0.5, 0.45, b, false) }
+        }
+        if e.age >= 0.0 {
+            for k in 0..2i32 {
+                let g = e.age - 0.1 * k.to_f32()
+                if g > 0.0 { wob_ring(p, gw, gh, e.x, e.y, 6.0 + 34.0 * g, 1.3 - 2.6 * g, 0.35, own + k, 0.2 * std.f32.exp(-g * 3.0), false) }
             }
         }
-        if e.age >= 0.0 { ring_px(p, gw, gh, e.x, e.y, 6.0 + 34.0 * e.age, 1.3 - 2.6 * e.age, 0.35, 4, false) }
     }
     if w.ghost == 0 || w.ghost_t <= 0.0 || w.dead != 0 { return }
     let u = w.ghost_t / 0.8
@@ -171,22 +217,38 @@ pub fn draw_rising(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     }
 }
 
-/// Stars around a hunter that missed, for as long as it rests.
+/// Stars around a hunter that missed, for as long as it rests. They start bunched on the outside of its
+/// skid, spread out, lose their pace, and drop away one by one.
 pub fn draw_stars(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.Unsafe } {
     if e.kind != KIND_HUNTER || e.dead != 0 || e.state != STATE_REST || e.st < 0.4 { return }
-    for i in 0..3i32 {
-        let a = e.st * 6.0 + i.to_f32() * std.f32.TAU / 3.0
-        let x = e.x + std.f32.cos(a) * 12.0
-        let y = e.y - 3.0 + std.f32.sin(a) * 6.0
-        line_px(p, gw, gh, x - 1.0, y, x + 1.0, y, false)
-        line_px(p, gw, gh, x, y - 1.0, x, y + 1.0, false)
+    let own = enemy_seed(e) + (e.ang * 40.0).to_i32()
+    let way: f32 = if pick(own, 1) > 0.5 { 1.0 } else { -1.0 }
+    let q = (e.st - 0.4) / 0.5
+    let n = 2 + (pick(own, 2) * 2.99).to_i32()
+    let tip = 0.5 * wave(own, 3, e.st * 3.0)
+    for i in 0..n {
+        let gap = std.f32.TAU / n.to_f32() * (0.25 + 0.75 * ease_out(q * 1.6))
+        let a = e.ang + std.f32.PI + way * (5.2 * ease_out(q * 0.8) + 0.8 * q + i.to_f32() * gap)
+        let gone = std.f32.max(0.0, q - 0.6 - 0.13 * i.to_f32()) * 26.0
+        let rx = (10.5 + 2.5 * pick(own, i + 4)) * ease_back(q * 4.0)
+        let ox = std.f32.cos(a) * rx
+        let oy = std.f32.sin(a) * rx * (0.62 - 0.2 * q)
+        let x = e.x + ox * std.f32.cos(tip) - oy * std.f32.sin(tip)
+        let y = e.y - 3.0 + ox * std.f32.sin(tip) + oy * std.f32.cos(tip) + gone
+        let arm = 1.0 + std.f32.round(0.5 + 0.8 * std.f32.sin(e.st * 19.0 + i.to_f32() * 2.1))
+        line_px(p, gw, gh, x - arm, y, x + arm, y, false)
+        line_px(p, gw, gh, x, y - arm, x, y + arm, false)
     }
 }
 
-/// One full turn as it skids out of a miss.
+/// It skids out of a miss into a spin, one way or the other, and sways before it finds its balance.
 pub fn dizzy(e: Enemy) -> f32 {
     if e.state != STATE_REST || e.dead != 0 { return 0.0 }
-    ease_out((e.st - 0.3) / 0.5) * std.f32.TAU // after the bite
+    let own = enemy_seed(e) + (e.flank * 40.0).to_i32()
+    let way: f32 = if pick(own, 1) > 0.5 { 1.0 } else { -1.0 }
+    let d = e.st - 0.3 // after the bite
+    if d < 0.0 { return 0.0 }
+    way * (ease_out(d / 0.5) * std.f32.TAU + 0.5 * std.f32.sin(d * 13.0) * std.f32.sin(std.f32.min(1.0, d / 0.6) * std.f32.PI))
 }
 
 /// Where the best run was at this moment: 0 no ghost, 1 swimming, 2 it sank here.

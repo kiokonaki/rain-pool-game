@@ -82,7 +82,7 @@ test "bones stay where you sank and never hurt" {
     let w = quiet(5.0)
     w.fish.x = 50.0
     w.fish.y = 100.0
-    die(mut w)
+    die(mut w, w.fish.x, w.fish.y - 3.0)
     for i in 0..110u32 { step(mut w, STILL) }
     assert w.mode == MODE_BOARD
     assert w.bones_x == 50.0 && w.bones_y == 100.0 && w.bones_ms >= 5000

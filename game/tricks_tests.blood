@@ -80,7 +80,7 @@ test "the eyes look at the fish" {
     let w = still_pond()
     w.run_time = 7.0
     w.fish.x = 170.0
-    w.fish.y = 78.0
+    w.fish.y = eyes_y(w)
     let right: u32 = 0
     for i in 0..100u32 {
         w.run_time = w.run_time + 0.02

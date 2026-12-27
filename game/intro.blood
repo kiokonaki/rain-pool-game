@@ -22,6 +22,7 @@ struct IntroDrop {
     x: f32
     y: f32
     len: f32
+    slant: f32 // the wind it fell in
     hero: bool
 }
 
@@ -49,23 +50,51 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
     b + (a - b) * h - k * h * (1.0 - h)
 }
 
-fn body_sdf(x: f32, y: f32, z: f32) -> f32 {
-    let head = ellipsoid(x, y, z, 0.0, 113.0, 0.0, 10.0, 13.0, 11.0)
-    let ears = ellipsoid(x.abs(), y, z, 9.8, 114.0, 0.5, 2.0, 3.5, 2.5)
-    let nose = ellipsoid(x, y, z, 0.0, 116.5, -10.5, 1.8, 3.0, 3.0)
+/// How the figure holds itself at a moment. Nothing here repeats: it is all smooth chance.
+@derive(Copy, Eq)
+struct Stance {
+    s: f32 // the body's turn
+    c: f32
+    hs: f32 // the head's own turn, a little ahead of the body or behind it
+    hc: f32
+    nod: f32
+    chest: f32 // how full of air
+    bob: f32
+    shut: bool // a blink
+}
+
+fn stance(t: f32) -> Stance {
+    let yaw = std.f32.TAU * t / LOOP_DUR + 0.55 * wave(3, 1, t * 0.21) // it lingers, and catches up
+    let look = yaw + 0.55 * wave(3, 2, t * 0.33)
+    let i = std.f32.floor(t / 3.1).to_i32()
+    let at = t - 3.1 * i.to_f32() - 0.4 - 2.2 * pick(i, 3)
+    Stance {
+        s: std.f32.sin(yaw), c: std.f32.cos(yaw), hs: std.f32.sin(look), hc: std.f32.cos(look),
+        nod: 0.13 * wave(3, 4, t * 0.4),
+        chest: 1.0 + 0.035 * std.f32.sin(t * 1.5 + 0.8 * wave(3, 5, t * 0.3)),
+        bob: std.f32.round(1.2 * wave(3, 6, t * 0.45)),
+        shut: at > 0.0 && (at < 0.13 || (pick(i, 4) > 0.7 && at > 0.24 && at < 0.36)),
+    }
+}
+
+/// (x, z) are the body's own axes, (hx, hz) the head's.
+fn body_sdf(x: f32, y: f32, z: f32, hx: f32, hz: f32, chest: f32) -> f32 {
+    let head = ellipsoid(hx, y, hz, 0.0, 113.0, 0.0, 10.0, 13.0, 11.0)
+    let ears = ellipsoid(hx.abs(), y, hz, 9.8, 114.0, 0.5, 2.0, 3.5, 2.5)
+    let nose = ellipsoid(hx, y, hz, 0.0, 116.5, -10.5, 1.8, 3.0, 3.0)
     let h = std.f32.clamp((y - 121.0) / 13.0, 0.0, 1.0)
     let ny = y - 121.0 - 13.0 * h
     let nz = z - 1.0
     let neck = (x * x + ny * ny + nz * nz).sqrt() - 6.0
-    let torso = ellipsoid(x, y, z, 0.0, 158.0, 0.0, 31.0, 27.0, 15.0)
+    let torso = ellipsoid(x, y, z, 0.0, 158.0, 0.0, 31.0 * chest, 27.0 * chest, 15.0 * chest)
     smin(smin(smin(smin(head, ears, 1.0), nose, 1.0), neck, 3.0), torso, 5.0)
 }
 
-fn shade_figure(bx: f32, by: f32, bz: f32, lit: f32) -> f32 {
+fn shade_figure(bx: f32, by: f32, bz: f32, lit: f32, shut: bool) -> f32 {
     if by > 124.0 { return lit }
     if bz < -5.0 && by > 104.0 {
         let dx = bx.abs() - 4.0
-        let eye = dx.abs() < 1.8 && (by - (112.3 - 0.35 * dx * dx)).abs() < 0.6
+        let eye = dx.abs() < 1.8 && (by - (if shut { 112.9 + 0.1 * dx * dx } else { 112.3 - 0.35 * dx * dx })).abs() < (if shut { 0.35 } else { 0.6 })
         let smile = bx.abs() < 2.6 && (by - (121.6 - 0.18 * bx * bx)).abs() < 0.6
         if eye || smile { return 0.0 }
         return std.f32.max(lit, 0.8)
@@ -73,33 +102,30 @@ fn shade_figure(bx: f32, by: f32, bz: f32, lit: f32) -> f32 {
     if bz > -3.0 || by < 104.5 { 0.5 * lit } else { lit }
 }
 
-fn figure_bob(t: f32) -> f32 {
-    std.f32.round(std.f32.sin(std.f32.TAU * t / 4.0))
-}
-
-fn eval_sdf(x: f32, y: f32, z: f32, s: f32, c: f32) -> f32 {
+fn eval_sdf(x: f32, y: f32, z: f32, m: Stance) -> f32 {
     let dx = x - AXIS_X
-    body_sdf(dx * c - z * s, y, dx * s + z * c)
+    let hz = dx * m.hs + z * m.hc
+    body_sdf(dx * m.c - z * m.s, y, dx * m.s + z * m.c, dx * m.hc - z * m.hs, hz + (124.0 - y) * m.nod, m.chest)
 }
 
-pub fn figure_lit(x: f32, y_in: f32, t: f32) -> f32 {
+pub fn figure_lit(x: f32, y_in: f32, t: f32) -> f32 { figure_as(x, y_in, stance(t)) }
+
+fn figure_as(x: f32, y_in: f32, m: Stance) -> f32 {
     if y_in >= WATERLINE.to_f32() || y_in < 96.0 || (x - AXIS_X).abs() > 34.0 { return -1.0 }
-    let y = y_in + figure_bob(t)
-    let yaw = std.f32.TAU * t / LOOP_DUR
-    let s = std.f32.sin(yaw)
-    let c = std.f32.cos(yaw)
+    let y = y_in + m.bob
     let z: f32 = 34.0
     for step in 0..96u32 {
-        let d = eval_sdf(x, y, z, s, c)
+        let d = eval_sdf(x, y, z, m)
         if d < 0.02 {
             let e: f32 = 0.3
-            let nx = eval_sdf(x + e, y, z, s, c) - eval_sdf(x - e, y, z, s, c)
-            let ny = eval_sdf(x, y + e, z, s, c) - eval_sdf(x, y - e, z, s, c)
-            let nz = eval_sdf(x, y, z + e, s, c) - eval_sdf(x, y, z - e, s, c)
+            let nx = eval_sdf(x + e, y, z, m) - eval_sdf(x - e, y, z, m)
+            let ny = eval_sdf(x, y + e, z, m) - eval_sdf(x, y - e, z, m)
+            let nz = eval_sdf(x, y, z + e, m) - eval_sdf(x, y, z - e, m)
             let l = std.f32.max(0.000001, (nx * nx + ny * ny + nz * nz).sqrt())
             let lit = smoothstep(-0.45, 0.5, (-0.55 * nx - 0.5 * ny + 0.67 * nz) / l)
             let dx = x - AXIS_X
-            return shade_figure(dx * c - z * s, y, dx * s + z * c, lit)
+            if y > 124.0 { return shade_figure(dx * m.c - z * m.s, y, dx * m.s + z * m.c, lit, m.shut) }
+            return shade_figure(dx * m.hc - z * m.hs, y, dx * m.hs + z * m.hc + (124.0 - y) * m.nod, lit, m.shut)
         }
         z = z - d * 0.9
         if z < -34.0 { break }
@@ -114,8 +140,7 @@ fn drop_period(i: i32) -> f32 {
 
 fn intro_drop(i: i32, k: i32) -> IntroDrop {
     let period = drop_period(i)
-    let n = std.f32.round(LOOP_DUR / period).to_i32()
-    let kk = ((k % n) + n) % n
+    let kk = (k + 5000) % 5000 // it rains for hours before a drop falls twice
     let seed = i * 7919 + kk * 104729
     let phase = hash_u32(i * 31 + 5) * period
     let iw = INTRO_W.to_f32()
@@ -127,6 +152,7 @@ fn intro_drop(i: i32, k: i32) -> IntroDrop {
         x: -6.0 + hash_u32(seed + 2) * (iw + 6.0),
         y: LAND_TOP + std.f32.pow(hash_u32(seed + 1), 0.8) * (ih - 1.0 - LAND_TOP),
         len: 10.0 + hash_u32(seed + 3) * 15.0,
+        slant: SLANT * (1.0 + 1.5 * wave(9, 1, kk.to_f32() * period * 0.22)),
         hero: hash_u32(seed + 4) < HERO_SHARE,
     }
 }
@@ -141,9 +167,7 @@ fn star_phase(i: i32) -> f32 {
 }
 
 fn intro_star(i: i32, k: i32) -> IntroStar {
-    let sp = star_period(i)
-    let n = std.f32.round(LOOP_DUR / sp).to_i32()
-    let kk = ((k % n) + n) % n
+    let kk = (k + 5000) % 5000
     let seed = i * 997 + kk * 7717
     let iw = INTRO_W.to_f32()
     let x = 6.0 + hash_u32(seed + 1) * (iw - 12.0)
@@ -187,11 +211,12 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
     let gw = INTRO_W.to_u64()
     let gh = INTRO_H.to_u64()
     clear_buf(p, gw, gh)
+    let now = stance(t)
 
     // Figure ray-march -> channel 0 (on) & channel 1 (fig mask)
     for y in 96..WATERLINE {
         for x in 30..103i32 {
-            let lit = figure_lit(x.to_f32() + 0.5, y.to_f32() + 0.5, t)
+            let lit = figure_as(x.to_f32() + 0.5, y.to_f32() + 0.5, now)
             if lit >= 0.0 {
                 let o = (y.to_u64() * gw + x.to_u64()) * 4
                 p.write_at(o + 1, 1)
@@ -219,17 +244,14 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         }
     }
 
-    // 4 water swells
-    let swells: [f32; 4] = [0.3, 3.4, 6.1, 9.0]
-    for j in 0..4u64 {
-        let sw = swells[j]
-        for k_i in -1..=0i32 {
-            let age = (t - sw - k_i.to_f32() * LOOP_DUR) / SWELL_LIFE
-            if age >= 0.0 && age < 1.0 {
-                let rad = 33.0 + 50.0 * ease_out(age)
-                let alpha = 1.25 * std.f32.pow(1.0 - age, 1.3)
-                ring_px(p, gw, gh, AXIS_X, (WATERLINE + 1).to_f32(), rad, alpha, 0.15 + 0.5 * age, j.to_i32() * 1000, true)
-            }
+    // water swells, one every three seconds or so
+    let last = std.f32.floor(t / 3.0).to_i32()
+    for j in (last - 3)..=last {
+        let age = (t - 3.0 * j.to_f32() - 1.8 * pick(j, 1)) / (SWELL_LIFE * (0.75 + 0.35 * pick(j, 2)))
+        if age >= 0.0 && age < 1.0 {
+            let rad = 33.0 + (36.0 + 26.0 * pick(j, 3)) * ease_out(age)
+            let alpha = 1.25 * std.f32.pow(1.0 - age, 1.3)
+            wob_ring(p, gw, gh, AXIS_X, (WATERLINE + 1).to_f32(), rad, alpha, 0.15 + 0.5 * age, j * 1000, 0.07, true)
         }
     }
 
@@ -240,8 +262,8 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         let d = intro_drop(i, k)
         let u = (t + dp.phase) / dp.period - k.to_f32()
         let foot = -2.0 + (d.y + 2.0) * u
-        let xf = d.x + (d.y - foot) * SLANT
-        line_px(p, gw, gh, xf, foot, xf + d.len * SLANT, foot - d.len, d.y < (WATERLINE + 3).to_f32())
+        let xf = d.x + (d.y - foot) * d.slant
+        line_px(p, gw, gh, xf, foot, xf + d.len * d.slant, foot - d.len, d.y < (WATERLINE + 3).to_f32())
         for kb in (k - 3)..k {
             let db = intro_drop(i, kb)
             let landed = (kb + 1).to_f32() * dp.period - dp.phase
@@ -253,16 +275,16 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
                 for r in 0..2u64 {
                     let a = (age - lags[r]) / (HERO_LIFE - lags[r])
                     if a > 0.0 {
-                        ring_px(p, gw, gh, db.x, db.y, 1.0 + 21.0 * depth * ease_out(a), 1.4 * std.f32.pow(1.0 - a, 1.4), 0.1 + 0.55 * a, db.seed + r.to_i32(), true)
+                        wob_ring(p, gw, gh, db.x, db.y, 1.0 + 21.0 * depth * ease_out(a), 1.4 * std.f32.pow(1.0 - a, 1.4), 0.1 + 0.55 * a, db.seed + r.to_i32(), wobble(age), true)
                     }
                 }
-                if age < 0.32 {
-                    let f = age / 0.32
-                    let sp_dx: [f32; 3] = [-2.2, 0.3, 2.4]
-                    let sp_h: [f32; 3] = [4.0, 6.0, 3.5]
-                    for si in 0..3u64 {
-                        plot_behind(p, gw, gh, db.x + sp_dx[si] * f * 1.6, db.y - sp_h[si] * 4.0 * f * (1.0 - f))
-                    }
+                for si in 0..(3 + (pick(db.seed, 5) * 2.99).to_i32()) {
+                    let f = age / (0.26 + 0.2 * pick(db.seed, si + 6))
+                    if f >= 1.0 { continue }
+                    let sx = db.x + (pick(db.seed, si + 12) - 0.5) * 13.0 * f
+                    let sy = db.y - (3.5 + 6.0 * pick(db.seed, si + 18)) * 4.0 * f * (1.0 - f)
+                    plot_behind(p, gw, gh, sx, sy)
+                    if f < 0.6 { plot_behind(p, gw, gh, sx, sy - 1.0) }
                 }
             } else if !db.hero && age < SMALL_LIFE {
                 let a = age / SMALL_LIFE
@@ -280,12 +302,12 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         if u >= 1.0 { continue }
         let st = intro_star(i, k)
         let size = ease_back(u / 0.14) * (1.0 - smoothstep(0.7, 1.0, u)) * (1.0 + 0.08 * std.f32.sin(u * 40.0))
-        let turn = hash_u32(st.seed + 5) * std.f32.TAU + u * 0.9
+        let turn = hash_u32(st.seed + 5) * std.f32.TAU + u * 2.4 * (hash_u32(st.seed + 7) - 0.5)
         let rad = 6.0 + hash_u32(st.seed + 6) * 4.5
         for ray in 0..8i32 {
             let a = turn + ray.to_f32() * std.f32.TAU / 8.0
             let alt: f32 = if (ray % 2) != 0 { 0.55 } else { 1.0 }
-            let len = rad * size * alt * (0.75 + 0.5 * hash_u32(st.seed + 10 + ray))
+            let len = rad * size * alt * (0.75 + 0.5 * hash_u32(st.seed + 10 + ray)) * (1.0 + 0.3 * std.f32.sin(u * 17.0 + 6.28 * hash_u32(st.seed + 30 + ray)))
             line_px(p, gw, gh, st.x, st.y, st.x + len * std.f32.cos(a), st.y + len * std.f32.sin(a), true)
         }
         if size > 0.5 {
@@ -301,7 +323,7 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
     for row in 0..2u64 {
         let dir: i32 = if (row % 2) != 0 { -1 } else { 1 }
         let mult: f32 = (1 + (row % 2)).to_f32()
-        let shift = dir * std.f32.floor(t / LOOP_DUR * 64.0 * mult).to_i32()
+        let shift = dir * std.f32.floor(t / LOOP_DUR * 64.0 * mult + 9.0 * wave(11, row.to_i32(), t * 0.3)).to_i32()
         let thresh: f32 = 0.12 + 0.06 * row.to_f32()
         for x in 0..INTRO_W.to_i32() {
             let m = (((x + shift) % 64) + 64) % 64

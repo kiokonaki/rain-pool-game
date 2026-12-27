@@ -1,0 +1,324 @@
+namespace game
+
+// Bodies that bend. A fish is not a stiff shape with a wagging tail: its spine is two soft springs
+// behind the head. Speed drives the beat, a turn loads the bend, a stop sends one last kick down the
+// tail. Looks only: the head, which is what gets hit, never moves.
+
+@derive(Copy, Eq)
+pub struct Swim {
+    beat: f32 // how far into its stroke
+    amp: f32
+    bend: f32 // the middle of the body
+    bend_v: f32
+    tip: f32 // the tail, later and looser
+    tip_v: f32
+    was: f32 // which way it pointed a moment ago
+    fin: f32 // how far the side fins stand out, 0 to 1
+}
+
+pub fn still() -> Swim { Swim { beat: 0.0, amp: 0.3, bend: 0.0, bend_v: 0.0, tip: 0.0, tip_v: 0.0, was: 0.0, fin: 0.0 } }
+
+/// A fish that only drifts: a body, a ghost, a reflection.
+pub fn limp(x: f32, y: f32, ang: f32, t: f32) -> Fish {
+    let s = still()
+    s.beat = t * 9.0
+    s.amp = 0.6
+    s.bend = 0.35 * std.f32.sin(t * 1.7)
+    s.tip = 0.5 * std.f32.sin(t * 1.7 - 0.8)
+    Fish { x: x, y: y, vx: 0.0, vy: 0.0, ang: ang, swim: s }
+}
+
+/// Smooth randomness, -1 to 1, for anything that has a seed.
+pub fn wave(seed: i32, k: i32, x: f32) -> f32 {
+    let i = std.f32.floor(x)
+    let f = x - i
+    let n = k * 131 + i.to_i32()
+    let from = pick(seed, n)
+    (from + (pick(seed, n + 1) - from) * f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0
+}
+
+/// A seed for what happens at a place: no new dice, so the rain stays the same.
+pub fn place_seed(x: f32, y: f32) -> i32 { (x * 16.0).to_i32() * 257 + (y * 16.0).to_i32() * 31 + 7 }
+
+/// The outline of something wet: uneven, but closed. -1 to 1 round the circle.
+pub fn lobes(seed: i32, a: f32) -> f32 {
+    0.45 * std.f32.cos(2.0 * a + 6.28 * pick(seed, 71)) + 0.33 * std.f32.cos(3.0 * a + 6.28 * pick(seed, 72)) + 0.22 * std.f32.cos(5.0 * a + 6.28 * pick(seed, 73))
+}
+
+pub fn enemy_seed(e: Enemy) -> i32 { (e.wits * 60000.0).to_i32() + (e.flank * 9000.0).to_i32() }
+
+fn half_turn(a: f32) -> f32 { std.f32.rem_euclid(a + std.f32.PI, std.f32.TAU) - std.f32.PI }
+
+pub fn tick_swim(mut s: Swim, ang: f32, pace: f32, coil: f32, seed: i32, dt: f32) {
+    if dt <= 0.0 { return }
+    let run = std.f32.min(1.0, pace)
+    let rate = half_turn(ang - s.was) / dt
+    s.was = ang
+    let want = std.f32.clamp(rate * 0.12, -1.0, 1.0) * (1.0 - std.f32.min(1.0, coil.abs())) + coil
+    s.amp = s.amp + (0.3 + 0.75 * run - s.amp) * std.f32.min(1.0, dt * 5.0)
+    s.beat = s.beat + dt * (4.0 + 17.0 * run) * (1.0 + 0.3 * wave(seed, 3, s.beat * 0.13))
+    let stands = std.f32.clamp((1.0 - run) * (0.55 + 0.45 * std.f32.sin(s.beat * 0.9)) + s.bend.abs() * 0.8, 0.0, 1.0)
+    s.fin = s.fin + (stands - s.fin) * std.f32.min(1.0, dt * 12.0)
+    let h = dt / 4.0
+    for i in 0..4u32 {
+        s.bend_v = s.bend_v + ((want - s.bend) * 260.0 - s.bend_v * 13.0) * h
+        s.bend = s.bend + s.bend_v * h
+        s.tip_v = s.tip_v + ((s.bend - s.tip) * 190.0 - s.tip_v * 8.0) * h
+        s.tip = s.tip + s.tip_v * h
+    }
+}
+
+/// How far to the side the spine lies, u along the body from the nose back.
+fn curve(s: Swim, u: f32) -> f32 {
+    let q = std.f32.max(0.0, (1.2 - u) / 6.8)
+    q * q * (2.0 * s.bend + 2.4 * s.tip * q + 1.7 * s.amp * std.f32.sin(s.beat - 3.0 * q))
+}
+
+pub fn draw_fish(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, f: Fish, alpha: f32, scale: f32, long: f32) needs { std.Unsafe } {
+    draw_fish_ink(p, gw, gh, f, alpha, scale, long, 1)
+}
+
+pub fn draw_fish_ink(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, f: Fish, alpha: f32, scale: f32, long: f32, ink: u8) needs { std.Unsafe } {
+    let wide = std.f32.pow(long, -0.8)
+    let c = std.f32.cos(f.ang)
+    let s = std.f32.sin(f.ang)
+    let reach = std.f32.max(14.0, 11.0 * scale)
+    let y0 = std.f32.floor(f.y - reach).to_i32()
+    let y1 = std.f32.floor(f.y + reach).to_i32()
+    let x0 = std.f32.floor(f.x - reach).to_i32()
+    let x1 = std.f32.floor(f.x + reach).to_i32()
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let px = (x.to_f32() + 0.5 - f.x) / scale
+            let py = (y.to_f32() + 0.5 - f.y) / scale
+            let u = (px * c + py * s) / long
+            if u > 3.5 || u < -6.0 { continue }
+            let v = (-px * s + py * c - curve(f.swim, u)) / wide
+            let in_body = (u / 3.4) * (u / 3.4) + (v / 1.7) * (v / 1.7) < 1.0
+            let in_tail = u < -2.6 && u > -5.6 && v.abs() < (-u - 2.4) * 0.75
+            let in_fin = f.swim.fin > 0.25 && u < 0.9 && u > 0.9 - 2.4 * f.swim.fin && v.abs() < 1.5 + (0.9 - u) * 0.9
+            let eye = (u - 1.6).abs() < 0.5 && (v.abs() - 0.9).abs() < 0.5
+            if (in_body && !eye) || in_tail || in_fin {
+                if alpha > bayer(x, y) { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), ink) }
+            }
+        }
+    }
+}
+
+/// Everything loose about what swims, once a tick, on pond time.
+pub fn tick_bodies(mut w: World, dt: f32) {
+    let s = w.fish.swim
+    tick_swim(mut s, w.fish.ang, if w.dead != 0 { 0.0 } else { std.f32.hypot(w.fish.vx, w.fish.vy) / 80.0 }, 0.0, w.run_id.to_i32(), dt)
+    w.fish.swim = s
+    w.past_t = w.past_t + dt
+    if w.past_t >= 0.03 {
+        w.past_t = std.f32.min(0.03, w.past_t - 0.03)
+        for i in 0..9u64 { w.past[9 - i] = w.past[8 - i] }
+        w.past[0] = w.fish
+    }
+    for i in 0..MAX_ENEMIES {
+        let e = w.enemies[i]
+        if e.active == 0 || e.dead != 0 { continue }
+        let q = e.swim
+        // before it strikes the hunter winds up like a spring; the strike lets it go
+        let coil = if e.kind == KIND_HUNTER && e.state == STATE_TELL { (if e.flank > 0.0 { 1.5 } else { -1.5 }) * ease_out(e.st / 0.3) } else { 0.0 }
+        tick_swim(mut q, e.ang, std.f32.hypot(e.vx, e.vy) / 85.0, coil, enemy_seed(e), dt)
+        w.enemies[i].swim = q
+        if e.kind != KIND_SCHOOL { continue }
+        for j in 0..SCHOOL_SIZE {
+            let at = e.slot.to_u64() * SCHOOL_SIZE + j
+            let m = w.school_fish[at]
+            if m.dead != 0 { continue }
+            let a = std.f32.atan2(m.vy, m.vx)
+            let n = m.swim
+            tick_swim(mut n, a, std.f32.hypot(m.vx, m.vy) / 60.0, 0.0, enemy_seed(e) + j.to_i32() * 77, dt)
+            w.school_fish[at].swim = n
+        }
+    }
+}
+
+/// The hunter: a hollow body that coils and whips. Each has its own tail, and its own gaps in the skin.
+pub fn draw_hunter(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: f32, alpha: f32, tilt: f32) needs { std.Unsafe } {
+    let own = enemy_seed(e)
+    let up = if e.age < SPAWN_FADE { 0.4 * std.f32.exp(-e.age * 7.0) * std.f32.cos(e.age * 22.0) } else { 0.0 } // bursting out
+    let high = if e.dead == 0 { lift(w, e.x, e.y) } else { 0.0 }
+    let scale = ENEMY_SCALE * (if e.dead != 0 && e.dead_t < 0.1 { 1.3 } else { 1.0 + up + 0.7 * high })
+    let biting = bite(e) >= 0.0
+    let c = std.f32.cos(e.ang + tilt + dizzy(e))
+    let s = std.f32.sin(e.ang + tilt + dizzy(e))
+    let shake: f32 = if e.state == STATE_TELL { std.f32.sin(t * 70.0) * 0.7 } else { 0.0 }
+    let jaw = e.state == STATE_TELL || e.state == STATE_LUNGE
+    let fork = 0.68 + 0.3 * pick(own, 2)
+    let reach = 13.0 + 7.0 * high
+    let y0 = std.f32.floor(e.y - reach).to_i32()
+    let y1 = std.f32.floor(e.y + reach).to_i32()
+    let x0 = std.f32.floor(e.x - reach).to_i32()
+    let x1 = std.f32.floor(e.x + reach).to_i32()
+    draw_jaws(p, gw, gh, e)
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let px = (x.to_f32() + 0.5 - e.x - shake) / scale
+            let py = (y.to_f32() + 0.5 - e.y) / scale
+            let u = px * c + py * s
+            if u > 3.8 || u < -6.6 { continue }
+            let v = -px * s + py * c - curve(e.swim, u)
+            let r2 = (u / 3.6) * (u / 3.6) + (v / 1.9) * (v / 1.9)
+            let in_tail = u < -2.9 && u > -6.2 && v.abs() < (-u - 2.6) * fork && !(u < -4.9 && v.abs() < (-u - 4.9) * 0.7)
+            let mouth = (jaw && u > 1.8 && v.abs() < (u - 1.8) * 0.9) || (biting && u > 0.6)
+            let eye = (u - 1.5).abs() < 0.45 && (v.abs() - 0.9).abs() < 0.45
+            if !mouth && ((r2 < 1.0 && (e.dead != 0 || r2 > 0.5 || eye || 0.22 > bayer(x, y))) || in_tail) {
+                plot_enemy(p, gw, gh, e, x.to_f32(), y.to_f32(), alpha)
+            }
+        }
+    }
+}
+
+/// The puffer: a skin that wobbles, and twelve spines that each stand up on their own.
+pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: f32, alpha: f32) needs { std.Unsafe } {
+    let own = enemy_seed(e)
+    // the pop overshoots, then settles on the size that hits you
+    let pop = if e.state == STATE_PUFF && e.dead == 0 { std.f32.exp(-e.st * 7.0) } else { 0.0 }
+    let breath = 0.25 * std.f32.sin(t * 3.1 + own.to_f32())
+    let r = 3.0 + breath * (1.0 - e.puff) + 6.0 * e.puff * (1.0 + 0.4 * pop * std.f32.cos(e.st * 26.0))
+    if pop > 0.0 && e.st < 0.75 { wob_ring(p, gw, gh, e.x, e.y, 10.0 + 22.0 * ease_out(e.st / 0.75), 1.1 * (1.0 - e.st / 0.75), 0.35, own + e.age.to_i32(), 0.12, false) }
+    let air = letting_go(e)
+    let spin = let_go_spin(e, air)
+    let su = if air >= 0.0 && air < 0.45 { 1.0 + 0.28 * std.f32.sin(air * 36.0) * (1.0 - air / 0.45) } else { 1.0 }
+    let tc = std.f32.cos(e.ang + spin)
+    let ts = std.f32.sin(e.ang + spin)
+    if air >= 0.0 { draw_let_go(p, gw, gh, e) }
+    // the skin rings like a bell after the pop, and never quite stops
+    let ring = e.puff * (0.35 + 2.2 * pop)
+    let y0 = std.f32.floor(e.y - r - 4.0).to_i32()
+    let y1 = std.f32.floor(e.y + r + 4.0).to_i32()
+    let x0 = std.f32.floor(e.x - r - 4.0).to_i32()
+    let x1 = std.f32.floor(e.x + r + 4.0).to_i32()
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let dx = x.to_f32() + 0.5 - e.x
+            let dy = y.to_f32() + 0.5 - e.y
+            let u = (dx * tc + dy * ts) / su
+            let v = (dy * tc - dx * ts) * su
+            let d = std.f32.hypot(u, v)
+            let a = std.f32.atan2(v, u)
+            let skin = r + ring * (std.f32.sin(a * 3.0 + t * 7.0) + std.f32.sin(a * 2.0 - t * 5.0 + 2.0)) * 0.5
+            if d < skin && (d > skin - 1.0 || 0.2 > bayer(x, y)) { plot_enemy(p, gw, gh, e, x.to_f32(), y.to_f32(), alpha) }
+        }
+    }
+    if e.puff > 0.5 {
+        let to_fish = std.f32.atan2(w.fish.y - e.y, w.fish.x - e.x)
+        for i in 0..12i32 {
+            let a = (i.to_f32() + 0.5 * (pick(own, i + 5) - 0.5)) * std.f32.TAU / 12.0 + t * 0.5 + spin
+            // they rise in a wave that starts on your side
+            let late = 0.03 * (1.0 - std.f32.cos(a - to_fish))
+            let up = if e.state == STATE_PUFF { ease_back((e.st - late) / 0.16) } else { 1.0 }
+            let long = (2.6 + 2.2 * up + 12.0 * pop * 0.5 * up) * (0.8 + 0.4 * pick(own, i + 20)) + 0.5 * std.f32.sin(t * 9.0 + i.to_f32() * 2.4)
+            let lean = -0.05 * e.swim.bend + 0.035 * std.f32.sin(t * 6.0 + i.to_f32() * 1.7)
+            for k in 0..=(long * 2.0).to_i32() {
+                let s = k.to_f32() * 0.5
+                plot_enemy(p, gw, gh, e, e.x + std.f32.cos(a + lean * s) * (r + s), e.y + std.f32.sin(a + lean * s) * (r + s), alpha)
+            }
+        }
+        return
+    }
+    let signs: [f32; 2] = [-1.0, 1.0]
+    for j in 0..2u64 {
+        let v = signs[j]
+        plot_enemy(p, gw, gh, e, e.x + tc * 1.2 - ts * v, e.y + ts * 1.2 + tc * v, alpha)
+        // the little fins row, a different stroke on each side
+        let row = 0.9 * std.f32.sin(e.swim.beat * 1.6 + 1.1 * v)
+        for k in 0..2i32 {
+            let o = 3.6 + 0.9 * k.to_f32()
+            plot_enemy(p, gw, gh, e, e.x - ts * v * o + tc * row * (1.0 + k.to_f32()), e.y + tc * v * o + ts * row * (1.0 + k.to_f32()), alpha)
+        }
+    }
+    for k in 0..4i32 {
+        let q = k.to_f32()
+        let side = curve(e.swim, -1.8 - q * 1.2) * 0.8
+        plot_enemy(p, gw, gh, e, e.x - tc * (r + q * 0.8) - ts * side, e.y - ts * (r + q * 0.8) + tc * side, alpha)
+    }
+}
+
+/// The school: a kick runs from the first fish back to the last. Two of the six are bigger.
+pub fn draw_school(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, alpha: f32) needs { std.Unsafe } {
+    let base = e.slot.to_u64() * SCHOOL_SIZE
+    let hc = std.f32.cos(e.swim.was)
+    let hs = std.f32.sin(e.swim.was)
+    for i in 0..SCHOOL_SIZE {
+        let m = w.school_fish[base + i]
+        if m.dead != 0 && m.dead_t > 1.2 { continue }
+        let ang = std.f32.atan2(m.vy, m.vx)
+        let c = std.f32.cos(ang)
+        let s = std.f32.sin(ang)
+        let ahead = (m.x - e.x) * hc + (m.y - e.y) * hs
+        let own = m.swim
+        own.beat = own.beat * 1.15 + ahead * 0.3
+        let one = Enemy { x: m.x, y: m.y, dead: m.dead, dead_t: m.dead_t, vx: m.vx, vy: m.vy, ..e }
+        let fat = pick(enemy_seed(e), i.to_i32() + 60) > 0.62
+        let long: i32 = if fat { 9 } else { 6 }
+        for k in 0..long {
+            let u = -k.to_f32() * 0.6
+            let side = curve(own, u * 1.35) * 0.55
+            plot_enemy(p, gw, gh, one, m.x + c * u - s * side, m.y + s * u + c * side, alpha)
+        }
+        if fat { plot_enemy(p, gw, gh, one, m.x - s, m.y + c, alpha) }
+    }
+}
+
+/// How far down the eel its light is, in segments. It hurries and lingers; `n` is 0 or 1, for now and then there are two.
+pub fn eel_pulse(clock: f32, n: i32) -> f32 {
+    let run = clock * 20.0 + 7.0 * wave(41, 1, clock * 0.9) + 14.0 * n.to_f32()
+    let lap = std.f32.floor(run / 28.0).to_i32()
+    if n == 1 && pick(lap, 9) < 0.55 { return -9.0 }
+    std.f32.rem_euclid(run, 28.0) - 2.0
+}
+
+pub fn draw_eel(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: f32, alpha: f32) needs { std.Unsafe } {
+    let ns = w.eel_segs_len.to_u64()
+    for i in 0..ns {
+        let sg = w.eel_segs[i]
+        let r: f32 = if i == 0 { 2.6 } else { 2.0 - i.to_f32() * 0.06 }
+        for k in 0..16i32 {
+            let a = k.to_f32() / 16.0 * std.f32.TAU
+            plot_enemy(p, gw, gh, e, sg.x + std.f32.cos(a) * r, sg.y + std.f32.sin(a) * r, alpha)
+        }
+        if i > 0 { // a frill along both sides, rippling to the tail
+            let to = w.eel_segs[i - 1]
+            let d = std.f32.max(0.1, std.f32.hypot(to.x - sg.x, to.y - sg.y))
+            let nx = -(to.y - sg.y) / d
+            let ny = (to.x - sg.x) / d
+            for side in 0..2i32 {
+                let v = side.to_f32() * 2.0 - 1.0
+                if std.f32.sin(i.to_f32() * 1.1 - t * 11.0 + side.to_f32() * 2.0) > 0.25 { plot_enemy(p, gw, gh, e, sg.x + nx * v * (r + 1.0), sg.y + ny * v * (r + 1.0), alpha) }
+            }
+        }
+        let near = std.f32.min((i.to_f32() - eel_pulse(t, 0)).abs(), (i.to_f32() - eel_pulse(t, 1)).abs())
+        if e.dead == 0 && near < 1.8 { disc_px(p, gw, gh, sg.x, sg.y, r + 1.0, alpha) }
+        else if (i % 3) == 1 { plot_enemy(p, gw, gh, e, sg.x, sg.y, alpha) }
+    }
+    let ea: [f32; 2] = [0.6, -0.6]
+    for j in 0..2u64 { plot_enemy(p, gw, gh, e, e.x + std.f32.cos(e.ang + ea[j]) * 1.3, e.y + std.f32.sin(e.ang + ea[j]) * 1.3, alpha) }
+}
+
+/// The eel's light on the water, under the drops: it pools on the outside of each bend.
+pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
+    for j in 0..MAX_ENEMIES {
+        let e = w.enemies[j]
+        if e.active == 0 || e.dead != 0 || e.age < 0.0 || e.kind != KIND_EEL { continue }
+        let n = w.eel_segs_len.to_u64()
+        for k in 0..2i32 {
+            let at = eel_pulse(w.clock_t, k)
+            for i in 0..n {
+                let d = (i.to_f32() - at).abs()
+                if d >= 3.0 { continue }
+                let sg = w.eel_segs[i]
+                let a = w.eel_segs[if i > 2 { i - 3 } else { 0 }]
+                let b = w.eel_segs[std.num.min(n - 1, i + 3)]
+                let ox = std.f32.clamp((sg.x * 2.0 - a.x - b.x) * 2.2, -7.0, 7.0)
+                let oy = std.f32.clamp((sg.y * 2.0 - a.y - b.y) * 2.2, -7.0, 7.0)
+                let pool = std.f32.min(1.0, std.f32.hypot(ox, oy) / 6.0)
+                disc_px(p, gw, gh, sg.x + ox, sg.y + oy, 5.8 + 3.8 * pool - d * 1.5 + wave(17, k, w.clock_t * 9.0), 0.36 + 0.14 * pool - d * 0.1)
+            }
+        }
+    }
+}
