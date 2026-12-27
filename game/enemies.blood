@@ -238,11 +238,13 @@ fn update_hunter(mut w: World, idx: u64, dt: f32) {
             push_sfx(mut w, SFX_TELL, 1.0, e.x / W.to_f32() - 0.5)
         }
     } else if e.state == STATE_TELL {
-        speed = 8.0
+        speed = -60.0 // it pulls back like a slingshot
         if e.st > 0.3 {
             e.state = STATE_LUNGE
             e.st = 0.0
-            e.ang = std.f32.atan2(f.y + f.vy * d / 130.0 - e.y, f.x + f.vx * d / 130.0 - e.x)
+            e.ang = lunge_aim(w, e)
+            e.vx = std.f32.cos(e.ang) * 60.0 // the slingshot lets go
+            e.vy = std.f32.sin(e.ang) * 60.0
         }
     } else if e.state == STATE_LUNGE {
         speed = 135.0
@@ -520,6 +522,7 @@ pub fn update_enemies(mut w: World, dt: f32) {
                         else { kill_enemy(mut w, j) }
                         let seed = rng_next_u32(mut w) % 1000000u32
                         add_splash(mut w, (ax + bx) * 0.5, (ay + by) * 0.5, 0, seed)
+                        crash(mut w, (ax + bx) * 0.5, (ay + by) * 0.5)
                         collided = true
                         break
                     }

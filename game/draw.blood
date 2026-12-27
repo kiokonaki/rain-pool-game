@@ -47,7 +47,11 @@ fn draw_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, idx: u64, clock
     let rock = if e.dead != 0 { Pt { x: e.x, y: e.y } } else { ripple_push(w, e.x, e.y) }
 
     if e.kind == KIND_PUFFER {
-        let r = 3.0 + 6.0 * e.puff
+        // the pop overshoots, then settles on the size that hits you
+        let pop = if e.state == STATE_PUFF && e.dead == 0 { std.f32.exp(-e.st * 7.0) } else { 0.0 }
+        let r = 3.0 + 6.0 * e.puff * (1.0 + 0.4 * pop * std.f32.cos(e.st * 26.0))
+        let spikes = 5 + (12.0 * pop).to_i32()
+        if pop > 0.0 && e.st < 0.75 { ring_px(p, gw, gh, e.x, e.y, 10.0 + 22.0 * ease_out(e.st / 0.75), 1.1 * (1.0 - e.st / 0.75), 0.35, 3, false) }
         let y0 = std.f32.floor(e.y - r - 4.0).to_i32()
         let y1 = std.f32.floor(e.y + r + 4.0).to_i32()
         let x0 = std.f32.floor(e.x - r - 4.0).to_i32()
@@ -61,7 +65,7 @@ fn draw_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, idx: u64, clock
         if e.puff > 0.5 {
             for i in 0..12i32 {
                 let a = i.to_f32() * std.f32.TAU / 12.0 + t * 0.5
-                for si in 0..=5i32 {
+                for si in 0..=spikes {
                     let s = si.to_f32() * 0.5
                     plot_enemy(p, gw, gh, e.x, e.y, e.dead, e.dead_t, e.x + std.f32.cos(a) * (r + s), e.y + std.f32.sin(a) * (r + s), alpha)
                 }
@@ -88,7 +92,8 @@ fn draw_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, idx: u64, clock
                 let a = k.to_f32() / 16.0 * std.f32.TAU
                 plot_enemy(p, gw, gh, e.x, e.y, e.dead, e.dead_t, sg.x + std.f32.cos(a) * r, sg.y + std.f32.sin(a) * r, alpha)
             }
-            if (i % 3) == 1 { plot_enemy(p, gw, gh, e.x, e.y, e.dead, e.dead_t, sg.x, sg.y, alpha) }
+            if e.dead == 0 && (i.to_f32() - eel_pulse(clock)).abs() < 1.8 { disc_px(p, gw, gh, sg.x, sg.y, r + 1.0, alpha) }
+            else if (i % 3) == 1 { plot_enemy(p, gw, gh, e.x, e.y, e.dead, e.dead_t, sg.x, sg.y, alpha) }
         }
         let ea: [f32; 2] = [0.6, -0.6]
         for j in 0..2u64 {
@@ -174,8 +179,12 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
     clear_buf(p, gw, gh)
     draw_glints(p, gw, gh, t)
     draw_glow(p, gw, gh, w)
+    draw_moon(p, gw, gh, w)
     draw_number(p, gw, gh, w)
+    draw_bones(p, gw, gh, w)
     clear_around(p, gw, gh, w)
+    draw_eel_light(p, gw, gh, w)
+    draw_arrival(p, gw, gh, w)
     for i in 0..MAX_WAKES {
         let wk = w.wakes[i]
         if wk.active == 0 { continue }
@@ -192,9 +201,11 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         disc_px(p, gw, gh, d.x, d.y, rad, 0.08 + 0.8 * u * u)
         ring_px(p, gw, gh, d.x, d.y, rad + extra * (1.0 - u), 0.3 + 0.9 * u, 0.25, d.seed.to_i32(), false)
     }
+    draw_strikes(p, gw, gh, w)
     for i in 0..MAX_ENEMIES {
         if w.enemies[i].active != 0 { draw_enemy(p, gw, gh, w, i, t) }
     }
+    draw_crash(p, gw, gh, w)
     if w.dead == 0 {
         if w.slow_t > 0.0 {
             let left = w.slow_t / SLOW_DUR
@@ -208,8 +219,9 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         }
         let rock = ripple_push(w, w.fish.x, w.fish.y)
         let f = w.fish
-        f.ang = f.ang + (rock.y - f.y) * 0.1
-        draw_fish(p, gw, gh, f, t, 1.0, FISH_SCALE, w.jelly)
+        let (grow, spin) = arrival_pose(w)
+        f.ang = f.ang + (rock.y - f.y) * 0.1 + spin
+        if w.arrive_t >= ARRIVE { draw_fish(p, gw, gh, f, t, 1.0, FISH_SCALE * grow, w.jelly) }
         draw_flash(p, gw, w)
     } else if w.freeze_t > 0.0 {
         draw_fish(p, gw, gh, w.fish, 0.0, 1.0, FISH_SCALE * 1.4, 1.0)
@@ -220,11 +232,8 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         f.ang = f.ang + w.dead_t * 0.9
         draw_fish(p, gw, gh, f, t * 0.3, 1.2 - w.dead_t * 0.75, FISH_SCALE * (1.0 - 0.3 * std.f32.min(1.0, w.dead_t)), 1.0)
     }
-    let pop: i32 = if since_ten(w) < 0.35 && w.dead == 0 { 3 } else { 2 }
-    draw_ms(p, gw, gh, std.f32.floor(w.run_time * 1000.0).to_u32(), 3, 3, pop, 0)
-    if w.board_len != 255 && w.board_len > 0 {
-        draw_prefix_ms(p, gw, gh, "HI ", w.board[0].ms, W.to_i32() - 3, 3, 1, 2)
-    }
+    draw_record(p, gw, gh, w)
+    draw_clock(p, gw, gh, w)
 }
 
 fn draw_tri(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: i32, cy: i32, dir: i32) needs { std.Unsafe } {
@@ -271,10 +280,15 @@ fn draw_board(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         draw_str(p, gw, gh, "BOARD OFFLINE", mid, 90, 1, 1)
     } else {
         let n = if w.board_len > 10 { 10u64 } else { w.board_len.to_u64() }
-        let hide = (std.f32.floor(t * 3.0).to_i32() % 2) != 0
         for i in 0..n {
-            if w.last_rank == (i.to_u32() + 1) && hide { continue }
-            let y = 64 + i.to_i32() * 10
+            let since = w.mode_t - row_lands(w, i)
+            if since < 0.0 { continue }
+            let mine = w.last_rank == i.to_u32() + 1
+            let line = 64 + i.to_i32() * 10
+            let (dx, dy) = draw_landing(p, gw, gh, line, since, mine)
+            let mid = W.to_i32() / 2 + dx
+            let y = line + dy
+            if mine { row_box(p, gw, gh, line, true) }
             let rbuf: [u8; 24] = [32u8; 24]
             let rlen: u64 = if i == 9 {
                 rbuf[0] = 49u8
@@ -292,6 +306,7 @@ fn draw_board(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
             ibuf[2] = row.c2.to_u8()
             draw_text_buf(p, gw, gh, ibuf, 3, mid - 31, y, 1, 0)
             draw_ms(p, gw, gh, row.ms, mid + 41, y, 1, 2)
+            if mine { row_box(p, gw, gh, line, false) }
         }
     }
     if w.last_ms != 0 { draw_prefix_ms(p, gw, gh, "YOU ", w.last_ms, mid, 170, 1, 1) }

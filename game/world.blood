@@ -20,6 +20,8 @@ pub fn new_run(mut w: World) {
     w.slow_t = 0.0
     w.slow_rest = 0.0
     w.freeze_t = 0.0
+    w.hold_t = 0.0
+    w.crash_t = 99.0
     w.jelly = 1.0
     w.jelly_v = 0.0
     w.fish = Fish { x: W.to_f32() * 0.5, y: H.to_f32() * 0.62, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI }
@@ -155,8 +157,7 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
         go_mode(mut w, MODE_ZOOM)
         push_sfx(mut w, SFX_DIVE, 1.0, 0.0)
     } else if w.mode == MODE_BOARD {
-        new_run(mut w)
-        go_mode(mut w, MODE_PLAY)
+        start_run(mut w)
     } else if w.mode == MODE_INITIALS {
         let ly: f32 = 114.0
         for i in 0..3u32 {
@@ -313,19 +314,21 @@ pub fn step(mut w: World, inp: Input) {
         w.intro_t = w.intro_t + dt
         intro_sounds(mut w, std.f32.rem_euclid(w.intro_t, LOOP_DUR))
         if w.mode_t >= ZOOM_DUR {
-            new_run(mut w)
-            go_mode(mut w, MODE_PLAY)
+            start_run(mut w)
         }
     } else if w.mode == MODE_PLAY {
         if w.freeze_t > 0.0 {
             w.freeze_t = w.freeze_t - dt
-        } else {
-            let pond_dt = dt * pond_speed(w)
+        } else if !arriving(mut w, inp, dt) {
+            let pond_dt = if w.hold_t > 0.0 { 0.0 } else { dt * pond_speed(w) }
+            w.hold_t = std.f32.max(0.0, w.hold_t - dt)
+            w.crash_t = w.crash_t + pond_dt
             update_run(mut w, inp, pond_dt, dt)
         }
         if w.dead != 0 && w.dead_t > 1.8 {
             w.last_ms = std.f32.floor(w.run_time * 1000.0).to_u32()
             w.last_rank = 0
+            leave_bones(mut w)
             if qualifies(w, w.last_ms) && w.has_token != 0 {
                 w.init_slot = 0
                 go_mode(mut w, MODE_INITIALS)
@@ -335,6 +338,7 @@ pub fn step(mut w: World, inp: Input) {
             }
         }
     } else {
+        if w.mode == MODE_BOARD { board_sounds(mut w, dt) }
         w.amb_t = w.amb_t + dt
         if w.amb_t > 0.8 {
             w.amb_t = 0.0

@@ -1,0 +1,104 @@
+namespace game
+
+const STILL: Input = Input { dt: 0.02, bits: 0, x: 0.0, y: 0.0 }
+
+fn quiet(at: f32) -> World {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = at
+    w.spawn_acc = -100.0
+    w.enemy_t = 100.0
+    w
+}
+
+fn enemy(kind: u32, x: f32, y: f32) -> Enemy {
+    let e = empty_enemy()
+    e.active = 1
+    e.kind = kind
+    e.x = x
+    e.y = y
+    e.age = 2.0
+    e
+}
+
+test "the clock starts when you land, and a target set in the air still counts" {
+    let w = fresh()
+    start_run(mut w)
+    for i in 0..20u32 { step(mut w, Input { dt: 0.02, bits: 32, x: 20.0, y: 40.0 }) }
+    assert w.run_time == 0.0 && w.has_target == 1
+    for i in 0..6u32 { step(mut w, STILL) }
+    assert w.run_time > 0.0 && w.run_time < 0.05
+    assert w.splashes[0].active == 1
+}
+
+test "a crash holds the pond for a blink but not the clock, and always lets go" {
+    let w = quiet(5.0)
+    w.enemies[0] = enemy(KIND_HUNTER, 40.0, 60.0)
+    w.enemies[1] = enemy(KIND_PUFFER, 42.0, 60.0)
+    step(mut w, STILL)
+    assert w.enemies[0].dead == 1 && w.enemies[1].dead == 1
+    assert w.hold_t > 0.0
+    let at = w.enemies[0].dead_t
+    for i in 0..5u32 { step(mut w, STILL) }
+    assert w.enemies[0].dead_t == at
+    assert (w.run_time - 5.12).abs() < 0.001
+    for i in 0..10u32 { step(mut w, STILL) }
+    assert w.hold_t == 0.0 && w.enemies[0].dead_t > at
+}
+
+test "a hunter pulls back, then strikes along its line" {
+    let w = quiet(5.0)
+    let e = enemy(KIND_HUNTER, 60.0, w.fish.y)
+    e.state = STATE_TELL
+    w.enemies[0] = e
+    w.fish.x = 85.0
+    for i in 0..13u32 { step(mut w, STILL) }
+    assert w.enemies[0].state == STATE_TELL && w.enemies[0].x < 60.0
+    let from = w.enemies[0].x
+    for i in 0..3u32 { step(mut w, STILL) }
+    assert w.enemies[0].state == STATE_LUNGE
+    w.fish.y = 30.0 // out of the way
+    for i in 0..48u32 { step(mut w, STILL) }
+    let gone = std.f32.hypot(w.enemies[0].x - from, w.enemies[0].y - 148.8)
+    assert gone > 50.0 && gone < 80.0
+}
+
+test "passing the best time breaks the record once" {
+    let w = quiet(9.0)
+    w.board_len = 1
+    w.board[0].ms = 9030
+    step(mut w, STILL)
+    assert since_record(w) < 0.0 && w.sfx_count == 0
+    step(mut w, STILL)
+    assert since_record(w) >= 0.0 && w.sfx_count == 1
+    step(mut w, STILL)
+    assert w.sfx_count == 0
+    w.board_len = 255
+    assert since_record(w) < 0.0
+}
+
+test "bones stay where you sank and never hurt" {
+    let w = quiet(5.0)
+    w.fish.x = 50.0
+    w.fish.y = 100.0
+    die(mut w)
+    for i in 0..110u32 { step(mut w, STILL) }
+    assert w.mode == MODE_BOARD
+    assert w.bones_x == 50.0 && w.bones_y == 100.0 && w.bones_ms >= 5000
+    start_run(mut w)
+    for i in 0..40u32 { step(mut w, STILL); w.fish.x = 50.0; w.fish.y = 100.0; w.spawn_acc = -9.0 }
+    assert w.dead == 0 && w.bones_ms >= 5000
+}
+
+test "the top 10 lands worst first and yours last" {
+    let w = fresh()
+    w.board_len = 10
+    w.last_rank = 3
+    assert row_lands(w, 9) < row_lands(w, 0)
+    for i in 0..10u64 { assert i == 2 || row_lands(w, i) < row_lands(w, 2) }
+    go_mode(mut w, MODE_BOARD)
+    let heard: u32 = 0
+    for i in 0..100u32 { step(mut w, STILL); heard += w.sfx_count }
+    assert heard == 10
+}

@@ -195,6 +195,14 @@ pub struct World {
     jelly: f32
     jelly_v: f32
     kick: u32
+    arrive_t: f32
+    hold_t: f32
+    crash_x: f32
+    crash_y: f32
+    crash_t: f32
+    bones_x: f32
+    bones_y: f32
+    bones_ms: u32
     fish: Fish
     has_target: u32
     target_x: f32
@@ -343,6 +351,14 @@ pub fn fresh() -> World {
         jelly: 1.0,
         jelly_v: 0.0,
         kick: 1,
+        arrive_t: 99.0,
+        hold_t: 0.0,
+        crash_x: 0.0,
+        crash_y: 0.0,
+        crash_t: 99.0,
+        bones_x: 0.0,
+        bones_y: 0.0,
+        bones_ms: 0,
         fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI },
         has_target: 0,
         target_x: 90.0,

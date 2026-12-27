@@ -38,10 +38,12 @@ pub fn since_ten(w: World) -> f32 {
 pub fn tick_clock(mut w: World, real: f32) {
     let flash = since_flash(w)
     let ten = since_ten(w)
+    let record = since_record(w)
     w.run_time = w.run_time + real
     w.slow_t = std.f32.max(0.0, w.slow_t - real)
     w.slow_rest = std.f32.max(0.0, w.slow_rest - real)
     if since_flash(w) < flash { push_sfx(mut w, SFX_EEL, 1.3, 0.0) }
+    if record < 0.0 && since_record(w) >= 0.0 { push_sfx(mut w, SFX_BIG, 1.0, 0.4) }
     if since_ten(w) < ten { push_sfx(mut w, SFX_STAR, 2.5, 0.0) }
 }
 
@@ -63,25 +65,42 @@ pub fn tick_jelly(mut w: World, sp: f32, dt: f32) {
     }
 }
 
+/// How one ripple of a given strength moves a point.
+fn shove(s: Splash, strength: f32, x: f32, y: f32) -> Pt {
+    let dx = x - s.x
+    let dy = y - s.y
+    let front = 34.0 * s.age
+    let reach = front + 14.0
+    let d2 = dx * dx + dy * dy
+    if d2 > reach * reach { return Pt { x: 0.0, y: 0.0 } }
+    let d = std.f32.max(0.5, std.f32.sqrt(d2))
+    let q = (d - front) / 7.0
+    if q < -2.0 { return Pt { x: 0.0, y: 0.0 } }
+    let k = strength * std.f32.exp(-q * q) * (1.0 - s.age / 1.2)
+    Pt { x: dx / d * k, y: dy / d * k }
+}
+
 /// Where the ripples push a point on the water.
 pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
     let ox: f32 = x
     let oy: f32 = y
+    for i in 0..(MAX_ENEMIES + 1) {
+        // a puffer that pops and a crash shove the water too
+        let at = if i == MAX_ENEMIES { Splash { active: 1, x: w.crash_x, y: w.crash_y, age: w.crash_t, big: 0, seed: 0 } } else {
+            let e = w.enemies[i]
+            Splash { active: if e.active != 0 && e.dead == 0 && e.state == STATE_PUFF { 1 } else { 0 }, x: e.x, y: e.y, age: e.st, big: 0, seed: 0 }
+        }
+        if at.active == 0 || at.age > 1.1 { continue }
+        let to = shove(at, 10.0, x, y)
+        ox = ox + to.x
+        oy = oy + to.y
+    }
     for i in 0..MAX_SPLASHES {
         let s = w.splashes[i]
         if s.active == 0 { continue }
-        let dx = x - s.x
-        let dy = y - s.y
-        let front = 34.0 * s.age
-        let reach = front + 14.0
-        let d2 = dx * dx + dy * dy
-        if d2 > reach * reach { continue }
-        let d = std.f32.max(0.5, std.f32.sqrt(d2))
-        let q = (d - front) / 7.0
-        if q < -2.0 { continue }
-        let k = (if s.big != 0 { 5.5 } else { 3.2 }) * std.f32.exp(-q * q) * (1.0 - s.age / 1.2)
-        ox = ox + dx / d * k
-        oy = oy + dy / d * k
+        let to = shove(s, if s.big != 0 { 5.5 } else { 3.2 }, x, y)
+        ox = ox + to.x
+        oy = oy + to.y
     }
     Pt { x: ox, y: oy }
 }
@@ -205,9 +224,8 @@ fn clear_disc(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32)
     }
 }
 
-/// Dark water around everything that matters, so the number and the glow never hide a threat.
+/// Dark water around everything that matters, so nothing behind can hide a threat.
 pub fn clear_around(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    if since_ten(w) >= NUMBER_DUR && !glowing(w) { return }
     for i in 0..MAX_DROPS {
         let d = w.drops[i]
         if d.active != 0 { clear_disc(p, gw, gh, d.x, d.y, (if d.big != 0 { 9.0 } else { 6.5 }) + (if d.big != 0 { 14.0 } else { 10.0 }) * (1.0 - d.t / d.warn)) }
