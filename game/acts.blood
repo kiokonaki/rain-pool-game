@@ -1,9 +1,10 @@
 namespace game
 
-// How each eater moves, from the moment it stirs. All twelve share the bones of the act: they rise
-// from far below, open, draw back, snap at BITE, eat and dive. Then each does it in its own way.
+// How each eater moves, from the moment it stirs. All twelve rise from far below, open, draw back,
+// snap at BITE and eat. Each has its own way in and its own way out, and the way out is never the way
+// in played backwards. What the shape itself does then is in eaters.blood and shells.blood.
 
-pub const BITE: f32 = 1.2
+pub const BITE: f32 = 1.55
 
 /// How the eater holds itself at one moment.
 @derive(Copy, Eq)
@@ -23,128 +24,161 @@ pub fn swing(t: f32, from: f32, long: f32) -> f32 { if t <= from { 0.0 } else { 
 /// 1 at the bite, dying away after it; 0 before.
 pub fn jolt(t: f32, fast: f32) -> f32 { if t < BITE { 0.0 } else { std.f32.exp((BITE - t) * fast) } }
 
-/// The hit itself holds still for a blink, so you feel its weight.
-fn hold(d: f32) -> f32 { if d < BITE { d } else { std.f32.max(BITE, d - 0.06) } }
+/// The way in, 0 to 1.
+pub fn came(t: f32) -> f32 { std.f32.clamp(t / 1.05, 0.0, 1.0) }
 
-pub fn eater_pose(m: Spot, real: f32) -> Pose {
+/// The way out, 0 to 1. It starts when the chewing ends.
+pub fn left(t: f32) -> f32 { std.f32.clamp((t - BITE - 0.72) / 1.2, 0.0, 1.0) }
+
+/// Goes from 0 to 1 within the way out, gathering itself (a little below 0) before it goes.
+pub fn leave(t: f32, from: f32, long: f32) -> f32 {
+    let x = std.f32.clamp((left(t) - from) / long, 0.0, 1.0)
+    x * x * (1.6 * x - 0.6)
+}
+
+/// The hit itself holds still for a blink, so you feel its weight.
+pub fn hold(d: f32) -> f32 { if d < BITE { d } else { std.f32.max(BITE, d - 0.06) } }
+
+/// Three claps on the way out: how far open, and how many hops so far.
+fn claps(z: f32) -> (f32, f32) {
+    let n = std.f32.floor(z * 3.0)
+    let f = z * 3.0 - n
+    (0.5 * smoothstep(0.0, 0.6, f) * (1.0 - smoothstep(0.62, 0.8, f)), n + smoothstep(0.55, 1.0, f))
+}
+
+pub fn eater_pose(m: Spot, d: f32) -> Pose {
     let shakes: [f32; 12] = [0.12, 0.2, 0.16, 0.16, 0.3, 0.12, 0.05, 0.22, 0.08, 0.4, 0.2, 0.5]
     let chews: [f32; 12] = [3.0, 2.0, 0.0, 2.0, 1.0, 3.0, 0.0, 5.0, 0.0, 2.0, 3.0, 4.0]
     let look = m.look
     let k = look.to_u64()
     let way: f32 = if hash_u32(m.x.to_i32() * 7 + m.y.to_i32()) > 0.5 { 1.0 } else { -1.0 }
-    let d = hold(real)
     let q = d - BITE
-    let rise = std.f32.clamp((d - 0.3) / 0.5, 0.0, 1.0)
-    let home = smoothstep(0.1, 0.85, d)
-    let dive = std.f32.clamp((q - 0.8) / 0.9, 0.0, 1.0)
-    let down = dive * dive * (2.2 * dive - 1.2) // it swells a little before it goes
+    let a = came(d)
+    let z = left(d)
     let back = smoothstep(BITE - 0.28, BITE - 0.1, d)
     let snap = std.f32.clamp((q + 0.08) / 0.08, 0.0, 1.0)
     let ring = if q < 0.0 { 0.0 } else { std.f32.exp(-q * 6.0) * std.f32.cos(q * 26.0) }
-    let busy = std.f32.clamp((q - 0.14) / 0.08, 0.0, 1.0) * std.f32.clamp((0.76 - q) / 0.08, 0.0, 1.0)
-    let jaw = std.f32.sin((q - 0.14) / 0.62 * std.f32.PI * chews[k]).abs() * busy
+    let busy = smoothstep(0.1, 0.22, q) * (1.0 - smoothstep(0.62, 0.74, q))
+    let jaw = std.f32.sin((q - 0.1) / 0.64 * std.f32.PI * chews[k]).abs() * busy
 
-    let size = (0.16 + 0.12 * smoothstep(0.0, 0.3, d)) * (1.0 - rise) + rise * (0.3 + 0.7 * ease_back(rise))
-    let open = 0.1 + 0.95 * swing(d, 0.55, 0.35) + 0.04 * std.f32.sin(d * 31.0) * rise
+    let size = 0.2 + 0.8 * swing(d, 0.05, 0.95) // on the way in
+    let faint = smoothstep(0.0, 0.6, d)
+    let sink = 1.0 - 0.8 * leave(d, 0.0, 1.0) // on the way out
+    let fade = 1.0 - smoothstep(0.7, 1.0, z)
+    let open = 0.06 + 0.99 * swing(d, 0.92, 0.32) + 0.04 * std.f32.sin(d * 31.0) * smoothstep(0.9, 1.1, d)
+    let shut = 0.32 * jaw
     let ang = 0.12 * std.f32.sin(d * 5.2 + way) + 0.04 * std.f32.sin(d * 12.7)
-    let tall = 1.0 + 0.22 * std.f32.sin(rise * std.f32.PI)
+    let tall: f32 = 1.0
     let x = 1.5 * std.f32.sin(d * 6.3)
-    let y = 1.3 * std.f32.cos(d * 7.7) + 6.0 * (1.0 - rise)
-    let orbit = 20.0 * (1.0 - home) + 14.0 * std.f32.max(0.0, down)
-    let turn = way * (d * 6.0 + 1.0)
-    let faint = rise
+    let y = 1.3 * std.f32.cos(d * 7.7)
     let lunge: f32 = 0.33 // how much bigger it gets at the snap
-    let sink = 1.0 - 0.9 * down
 
-    if look == 0 { // a drill: it bores up, shuts like a twisting iris, and bores down
-        ang = ang + way * (3.4 * (1.0 - home) * (1.0 - home) - 1.5 * smoothstep(BITE - 0.12, BITE + 0.2, d) - 5.0 * down)
-        size = size * (1.0 + 0.045 * std.f32.sin(d * 19.0) * rise)
-        orbit = orbit * 0.4
-    } else if look == 1 { // only the bait shows at first; the face comes up behind it
-        size = 0.86 + 0.14 * rise
-        faint = 0.6 + 0.4 * rise
-        orbit = orbit * 0.5
-        tall = 1.0 + 0.12 * swing(d, 0.5, 0.3) * (1.0 - smoothstep(0.7, 0.9, d))
-    } else if look == 2 { // three hard tugs, each one deeper
-        ang = ang + way * 1.2 * (1.0 - home)
+    if look == 0 {
+        ang = ang + way * (7.0 * (1.0 - a) * (1.0 - a) - 1.5 * smoothstep(BITE - 0.12, BITE + 0.2, d) - 5.0 * z * z)
+        size = 0.55 + 0.45 * swing(d, 0.1, 0.8)
+        sink = 1.0 + 0.1 * std.f32.sin(z * std.f32.PI) - 0.45 * z * z
+        fade = 1.0
+    } else if look == 1 {
+        size = 0.8 + 0.2 * a
+        faint = smoothstep(0.0, 0.25, d)
+        sink = 1.0 - 0.8 * smoothstep(0.35, 1.0, z)
+        ang = ang + way * 0.5 * std.f32.sin(z * 9.0) * smoothstep(0.35, 0.6, z)
+    } else if look == 2 { // two jets
+        size = 0.7 + 0.3 * ease_out(a)
         lunge = 0.1
-        let tugs = ease_out((q - 0.3) / 0.16) + ease_out((q - 0.68) / 0.16) + 3.0 * ease_out((q - 1.1) / 0.5)
-        sink = if q < 0.0 { 1.0 } else { 1.0 - 0.18 * tugs }
-        ang = ang + way * 0.35 * tugs * (if q < 0.0 { 0.0 } else { 1.0 })
-    } else if look == 3 { // a shut bud, that bursts open late
-        open = 0.08 + 1.05 * swing(d, 0.74, 0.17)
-        ang = ang + way * (2.4 * (1.0 - smoothstep(0.1, 0.9, d)) + 0.9 * snap - 2.6 * down)
-        size = size * (1.0 - 0.12 * smoothstep(0.55, 0.72, d) + 0.12 * swing(d, 0.74, 0.17))
-    } else if look == 4 { // leaps through the meal, rolls over its back and goes down head first
-        y = y + 9.0 * (1.0 - swing(d, 0.45, 0.4)) + 5.0 * back - 9.0 * snap * jolt(d, 4.0)
-        let roll = smoothstep(0.32, 0.85, q)
+        let jet = 0.5 * ease_out((z - 0.28) / 0.3) + 0.5 * ease_out((z - 0.62) / 0.38)
+        ang = ang + way * (0.9 * (1.0 - ease_out(a)) + 0.8 * smoothstep(0.0, 0.3, z))
+        x = x + std.f32.sin(ang) * 26.0 * jet
+        y = y - std.f32.cos(ang) * 26.0 * jet
+        sink = 1.0 - 0.85 * jet
+        tall = 1.0 + 0.3 * (std.f32.sin(smoothstep(0.28, 0.58, z) * std.f32.PI) + std.f32.sin(smoothstep(0.62, 1.0, z) * std.f32.PI))
+        shut = 0.34 * smoothstep(0.1, 0.3, q) * (1.0 - smoothstep(0.0, 0.3, z)) // the arms keep feeling about
+    } else if look == 3 {
+        ang = ang + way * (1.6 * (1.0 - ease_out(a)) + 0.9 * snap + 1.4 * z * z)
+        size = 0.5 + 0.5 * swing(d, 0.05, 0.9)
+        sink = 1.0 - 0.1 * z
+        fade = 1.0 - smoothstep(0.8, 1.0, z)
+    } else if look == 4 { // round and round, always nose first, then up; and over its back
+        let p = smoothstep(0.0, 1.0, a)
+        let turn = -way * 5.4 * (1.0 - p)
+        let wide = 17.0 * smoothstep(0.0, 0.7, 1.0 - p)
+        ang = ang * p + turn
+        x = x - way * std.f32.cos(turn) * wide
+        y = y - way * std.f32.sin(turn) * wide + 5.0 * back - 9.0 * snap * jolt(d, 4.0)
+        size = 0.24 + 0.26 * smoothstep(0.0, 0.7, d) + 0.5 * swing(d, 0.65, 0.42)
+        let roll = smoothstep(0.32, 0.9, q)
         ang = ang + way * std.f32.PI * roll
         x = x + way * 11.0 * std.f32.sin(roll * std.f32.PI)
-        orbit = orbit * 0.6
-    } else if look == 5 { // scuttles up sideways, and off sideways too
-        x = x + way * (15.0 * std.f32.sin(d * 9.0) * (1.0 - home) + 2.5 * std.f32.sin(d * 11.0) + 24.0 * dive * dive)
-        y = y - 1.6 * std.f32.sin(d * 22.0).abs()
-        orbit = 0.0
+        sink = 1.0 - 0.3 * smoothstep(0.3, 1.0, z)
+        fade = 1.0 - smoothstep(0.85, 1.0, z)
+    } else if look == 5 {
+        size = 0.6 + 0.4 * swing(d, 0.1, 0.9)
+        y = y - 1.6 * std.f32.sin(d * 22.0).abs() * smoothstep(0.5, 0.8, d) * (1.0 - z)
+        x = x + 2.6 * std.f32.sin(d * 38.0) * smoothstep(0.08, 0.25, z) * (1.0 - smoothstep(0.55, 0.7, z)) // it digs
         lunge = 0.2
-    } else if look == 6 { // heavy: it creaks open in three goes, slams, and sinks like a stone
-        open = 0.02 + 0.3 * swing(d, 0.5, 0.12) + 0.34 * swing(d, 0.7, 0.12) + 0.42 * swing(d, 0.9, 0.12)
-        tall = 1.0 + 0.1 * std.f32.sin(rise * std.f32.PI)
+        sink = 1.0 - 0.18 * smoothstep(0.1, 0.8, z)
+        fade = 1.0
+    } else if look == 6 { // heavy: it creaks open in three goes and slams; it leaves by clapping
+        open = 0.02 + 0.3 * swing(d, 0.88, 0.14) + 0.34 * swing(d, 1.04, 0.14) + 0.42 * swing(d, 1.2, 0.14)
         ring = ring * 1.5
-        orbit = orbit * 0.35
-        x = x + way * 9.0 * std.f32.sin(dive * 7.0) * (1.0 - dive * 0.5)
-        ang = ang + way * 0.45 * std.f32.cos(dive * 7.0) * smoothstep(0.0, 0.2, dive)
-    } else if look == 7 { // head on one side, then it laughs
-        let laugh = std.f32.clamp((q - 0.2) / 0.1, 0.0, 1.0) * std.f32.clamp((0.95 - q) / 0.1, 0.0, 1.0)
-        ang = ang + way * (0.6 * (1.0 - smoothstep(0.45, 0.75, d)) - 0.3 * laugh)
+        ang = ang + way * 0.8 * (1.0 - ease_out(a))
+        let (wide, hops) = claps(z)
+        shut = wide
+        let side: f32 = way * (std.f32.sin(hops * std.f32.HALF_PI)) // one hop this way, one back
+        x = x + side * 11.0
+        y = y - 5.0 * hops
+        ang = ang + side * 0.5
+        sink = 1.0 - 0.29 * hops
+        tall = 1.0 + 0.8 * wide * z
+    } else if look == 7 { // it lifts its face, and laughs before it falls apart
+        let laugh = smoothstep(0.2, 0.3, q) * (1.0 - smoothstep(0.62, 0.74, q))
+        ang = ang - way * 0.3 * laugh
         y = y - 2.6 * laugh * std.f32.sin(q * 25.0).abs()
-        orbit = orbit * 0.7
-    } else if look == 8 { // swims in strokes, drops over the meal, leaves in strokes
-        size = 0.18 + 0.36 * ease_out((d - 0.15) / 0.28) + 0.46 * ease_out((d - 0.52) / 0.32)
-        faint = size
+        size = 0.2 + 0.8 * swing(d, 0.0, 0.95)
+        sink = 1.0 - 0.45 * z * z
+        fade = 1.0 - smoothstep(0.8, 1.0, z)
+    } else if look == 8 {
+        size = 0.3 + 0.3 * ease_out((d - 0.1) / 0.3) + 0.4 * ease_out((d - 0.5) / 0.4)
         lunge = 0.24
-        sink = 1.0 - 0.34 * ease_out((q - 0.7) / 0.4) - 0.56 * ease_out((q - 1.2) / 0.5)
-        ang = ang + way * (1.6 * (1.0 - home) - 1.4 * ease_out((q - 0.62) / 0.35) - 1.2 * ease_out((q - 1.08) / 0.5)) * (if q < 0.5 && q > 0.0 { 0.0 } else { 1.0 })
-        orbit = orbit * 0.5
-    } else if look == 9 { // draws a ring round the meal with its own body
-        size = 0.7 + 0.3 * smoothstep(0.1, 0.8, d)
-        faint = 0.45 + 0.55 * rise
-        ang = ang - way * 1.8 * (1.0 - home)
-        orbit = orbit * 0.2
+        ang = ang + way * (1.2 * (1.0 - ease_out(a)) - 2.6 * z * z)
+        sink = 1.0 - 0.15 * z
+        fade = 1.0 - smoothstep(0.8, 1.0, z)
+    } else if look == 9 {
+        size = 0.75 + 0.25 * smoothstep(0.1, 1.0, d)
         lunge = 0.12
-        sink = 1.0 - 0.6 * down
-    } else if look == 10 { // rows up in two strokes
-        let row = 0.5 * ease_out((d - 0.12) / 0.3) + 0.5 * ease_out((d - 0.48) / 0.32)
-        size = 0.18 + 0.82 * row
-        faint = row
-        y = y + 10.0 * (1.0 - row)
-        ang = ang + way * 0.3 * std.f32.sin(d * 9.0) * (1.0 - home)
+        sink = 1.0 - 0.2 * z
+        fade = 1.0
+    } else if look == 10 {
+        size = 0.2 + 0.8 * ease_out(d / 0.85)
+        y = y - 16.0 * (1.0 - smoothstep(0.1, 0.8, d)) // the shell comes up under the meal
         lunge = 0.16
-    } else { // a pack: the picture stays, they come and go one by one
-        size = 0.72 + 0.28 * rise
-        faint = 0.4 + 0.6 * rise
-        orbit = 0.0
+        sink = 1.0 - 0.75 * smoothstep(0.45, 1.0, z)
+        y = y - 8.0 * smoothstep(0.4, 1.0, z)
+    } else {
+        size = 0.5 + 0.5 * swing(d, 0.1, 0.8)
         lunge = 0.1
-        sink = 1.0 - 0.35 * down
+        sink = 1.0
+        fade = 1.0 - smoothstep(0.85, 1.0, z)
     }
 
     if q < 0.0 {
-        size = size * (1.0 + 0.02 * std.f32.sin(d * 14.0)) - 0.13 * back + (0.13 + lunge * 0.6) * snap * snap
+        size = size * (1.0 + 0.02 * std.f32.sin(d * 14.0) * (1.0 - snap)) - 0.13 * back + (0.13 + lunge * 0.6) * snap * snap
         open = (open + 0.12 * back) * (1.0 - snap * snap)
-        tall = tall - 0.1 * back + 0.22 * snap
+        tall = tall - 0.1 * back + 0.25 * snap
     } else {
         size = (1.0 + lunge * 0.6 * ring) * (1.0 + 0.05 * jaw) * sink
-        open = if look == 2 { 0.34 * smoothstep(0.1, 0.3, q) * (1.0 - dive) } else { 0.32 * jaw } // the arms keep feeling about
-        tall = 1.0 + 0.15 * ring - 0.1 * jaw + 0.22 * std.f32.sin(dive * std.f32.PI)
+        open = shut
+        tall = tall + 0.15 * ring - 0.1 * jaw
         ang = ang + shakes[k] * std.f32.sin(q * 24.0) * std.f32.exp(-q * 2.6)
-        faint = 1.0 - 1.1 * dive * dive
+        faint = fade
     }
     Pose {
-        x: m.x + std.f32.cos(turn) * orbit + x,
-        y: m.y + std.f32.sin(turn) * orbit * 0.7 + y,
+        x: m.x + x,
+        y: m.y + y,
         size: 26.0 * std.f32.max(0.06, size),
         ang: ang,
         gape: std.f32.clamp(open, 0.0, 1.15),
         tall: tall,
-        ink: 0.3 + 1.1 * faint,
+        ink: 1.1 * faint,
     }
 }

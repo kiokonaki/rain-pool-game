@@ -23,34 +23,38 @@ pub fn in_eater(look: u32, u: f32, v: f32, g: f32, t: f32) -> bool {
 }
 
 /// An eye: 1 open, 0 for a blink at `at` and again later.
-fn wink(t: f32, at: f32) -> f32 {
+pub fn wink(t: f32, at: f32) -> f32 {
     let a = (t - at) / 0.05
     let b = (t - at - 0.75) / 0.05
     (1.0 - std.f32.exp(-a * a)) * (1.0 - std.f32.exp(-b * b))
 }
 
 /// 0 between two teeth, 1 at a tip.
-fn tooth(x: f32) -> f32 { 1.0 - (std.f32.rem_euclid(x, 1.0) - 0.5).abs() * 2.0 }
+pub fn tooth(x: f32) -> f32 { 1.0 - (std.f32.rem_euclid(x, 1.0) - 0.5).abs() * 2.0 }
 
 /// The same around a circle: n teeth, at angle a.
-fn teeth(a: f32, n: f32) -> f32 { tooth(a / std.f32.TAU * n) }
+pub fn teeth(a: f32, n: f32) -> f32 { tooth(a / std.f32.TAU * n) }
 
-fn wrap(a: f32) -> f32 { std.f32.rem_euclid(a + std.f32.PI, std.f32.TAU) - std.f32.PI }
+pub fn wrap(a: f32) -> f32 { std.f32.rem_euclid(a + std.f32.PI, std.f32.TAU) - std.f32.PI }
 
 /// How far a point is from a stroke.
-fn stroke(u: f32, v: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+pub fn stroke(u: f32, v: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
     let x = c - a
     let y = d - b
     let k = std.f32.clamp(((u - a) * x + (v - b) * y) / (x * x + y * y), 0.0, 1.0)
     std.f32.hypot(u - a - x * k, v - b - y * k)
 }
 
-fn oval(u: f32, v: f32, a: f32, b: f32) -> f32 { std.f32.hypot(u / a, v / b) }
+pub fn oval(u: f32, v: f32, a: f32, b: f32) -> f32 { std.f32.hypot(u / a, v / b) }
 
 fn well(u: f32, v: f32, g: f32, t: f32) -> bool {
     let r = std.f32.hypot(u, v)
     let a = std.f32.atan2(v, u)
     let m = 0.8 * g + 0.04
+    let wound = 1.2 * smoothstep(0.02, 0.85, t)
+    if wound < 1.19 && std.f32.rem_euclid(a / std.f32.TAU * 2.0 - r * 1.7, 1.0) > wound { return false }
+    let hole = 1.25 * leave(t, 0.0, 0.98)
+    if hole > 0.0 && r < hole + 0.16 * teeth(a - t * 3.0, 9.0) * std.f32.min(1.0, hole * 4.0) { return false }
     if r > 1.0 + 0.05 * std.f32.sin(a * 5.0 + t * 9.0) + 0.04 * std.f32.sin(a * 3.0 - t * 13.0) { return false }
     if g <= 0.12 && r > 0.1 && r < 0.62 && std.f32.rem_euclid(a / std.f32.TAU * 9.0 + r * 1.1, 1.0) < 0.13 { return false } // shut, it puckers
     if r > m { return !(g > 0.12 && r > m + 0.06 && r < 0.88 && std.f32.rem_euclid(r * 2.6 + t * 2.8, 1.0) < 0.16) && !(r > 0.9 && teeth(a + t * 0.2, 14.0) > 0.75) }
@@ -58,23 +62,31 @@ fn well(u: f32, v: f32, g: f32, t: f32) -> bool {
     r > m - 0.34 * teeth(a - t * 1.1, 11.0) * std.f32.min(1.0, g * 1.5) || (r < m * 0.52 && r > m * 0.52 - 0.2 * teeth(a + t * 2.6, 7.0) && r > 0.1)
 }
 
+/// In: the bait, then two eyes in the dark, then the face. Out: it turns its back and swims down.
 fn angler(u0: f32, v0: f32, g: f32, t: f32) -> bool {
-    let face = swing(t, 0.36, 0.34)
-    let u = u0
-    let v = v0 + 1.15 * (1.0 - smoothstep(0.3, 0.7, t)) * -1.0 // the bait dangles where the meal is
+    let turn = std.f32.cos(std.f32.PI * smoothstep(0.0, 0.42, left(t)))
+    let u = u0 / std.f32.max(0.07, turn.abs())
+    let v = v0 - 1.15 * (1.0 - smoothstep(0.3, 0.85, t)) // the bait dangles where the meal is
     let sway = std.f32.sin(t * 8.0) * 0.12 + std.f32.sin(t * 19.0) * 0.05
-    if std.f32.hypot(u - 0.35 - sway, v + 1.2) < 0.15 { return true }
-    if stroke(u, v, 0.0, -0.7, 0.2 + sway * 0.4, -1.15) < 0.045 || stroke(u, v, 0.2 + sway * 0.4, -1.15, 0.35 + sway, -1.2) < 0.045 { return true }
-    if face < 0.08 { return false }
+    if turn < 0.0 { // from behind: a round back with a fin, and a tail that beats
+        let beat = 0.3 * std.f32.sin(t * 21.0)
+        if oval(u, v, 0.92, 0.84) < 1.0 { return !(stroke(u, v, 0.0, -0.5, beat * 0.3, 0.6) < 0.05) }
+        return v > 0.6 && v < 1.45 && (u - beat * (v - 0.4)).abs() < 0.1 + 0.6 * std.f32.max(0.0, v - 0.85)
+    }
+    if std.f32.hypot(u - 0.35 - sway, v + 1.2) < 0.15 * swing(t, 0.02, 0.3) { return true }
+    let line = 0.045 * smoothstep(0.35, 0.5, t)
+    if stroke(u, v, 0.0, -0.7, 0.2 + sway * 0.4, -1.15) < line || stroke(u, v, 0.2 + sway * 0.4, -1.15, 0.35 + sway, -1.2) < line { return true }
+    let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
+    if std.f32.hypot(u.abs() - 0.5, v + 0.42) < 0.2 * swing(t, 0.38, 0.22) {
+        let shut = (t - BITE - 0.03) / 0.1
+        let lid = 0.2 * smoothstep(0.5, 0.62, t) * wink(t, 1.18) * (1.0 - std.f32.exp(-shut * shut))
+        return (v + 0.42).abs() > lid || std.f32.hypot(u - side * (0.5 - 0.07 * g) - 0.05 * std.f32.sin(t * 11.0), v + 0.42 - 0.08 * g) < 0.085
+    }
+    let face = swing(t, 0.62, 0.4)
+    if face < 0.05 { return false }
     let full = 1.0 + 0.13 * jolt(t, 2.2) * std.f32.sin((t - BITE) * 15.0).abs()
     u = u / face / full
     v = v / face
-    let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
-    if std.f32.hypot(u.abs() - 0.5, v + 0.42) < 0.2 {
-        let shut = (t - BITE - 0.03) / 0.1
-        let lid = 0.2 * wink(t, 0.92) * (1.0 - std.f32.exp(-shut * shut))
-        return (v + 0.42).abs() > lid || std.f32.hypot(u - side * (0.5 - 0.07 * g) - 0.05 * std.f32.sin(t * 11.0), v + 0.42 - 0.08 * g) < 0.085
-    }
     if oval(u, v - 0.05, 1.0, 0.86) > 1.0 {
         return u.abs() > 0.8 && u.abs() < 1.25 && (v - 0.05 - 0.12 * std.f32.sin(t * 12.0 + u * 4.0)).abs() < (u.abs() - 0.7) * 0.6
     }
@@ -86,28 +98,49 @@ fn angler(u0: f32, v0: f32, g: f32, t: f32) -> bool {
     g > 0.1 && gap - y.abs() < (0.42 * tooth(u * 3.5) + 0.02) * std.f32.min(1.0, g * 1.4) * (if y < 0.0 { 1.0 } else { 0.75 })
 }
 
+/// In: the tips curl in from all sides and join up. Out: the arms fold together and it jets away.
 fn arms(u: f32, v: f32, g: f32, t: f32) -> bool {
     let r = std.f32.hypot(u, v)
+    if r > 1.7 { return false }
     let a = std.f32.atan2(v, u)
-    if r < 0.36 + 0.03 * std.f32.sin(a * 4.0 + t * 10.0) { return r > 0.11 && (r - 0.2).abs() > 0.03 }
-    if r > 1.5 { return false }
+    let head = (0.36 + 0.03 * std.f32.sin(a * 4.0 + t * 10.0)) * swing(t, 0.5, 0.35)
+    if r < head { return r > 0.11 && (r - 0.2).abs() > 0.03 }
+    let settle = smoothstep(0.55, 1.05, t)
+    let fold = smoothstep(0.0, 0.28, left(t))
     for i in 0..6i32 {
         let k = i.to_f32()
-        let long = 0.38 + (0.24 + 0.75 * g) * swing(t, 0.3 + 0.07 * std.f32.rem_euclid(k * 5.0, 6.0), 0.32)
-        if r > long { continue }
-        let f = k * std.f32.TAU / 6.0 + 0.3 + (0.3 + 0.2 * g) * std.f32.sin(r * 4.6 - t * 9.0 + k * 2.0) * r + (1.0 - g) * (r - 0.2) * 3.4
+        let from = 1.4 * (1.0 - smoothstep(0.04, 0.5, t - 0.05 * std.f32.rem_euclid(k * 5.0, 6.0)))
+        let calm = 0.38 + 0.24 + 0.75 * g
+        let long = calm + (1.4 - calm) * std.f32.max(1.0 - settle, fold)
+        if r > long || r < from { continue }
+        let base = k * std.f32.TAU / 6.0 + 0.3
+        let f = base + wrap(1.571 + (k - 2.5) * 0.2 - base) * fold + (1.0 - 0.7 * fold) * (0.3 + 0.2 * g) * std.f32.sin(r * 4.6 - t * 9.0 + k * 2.0) * r
+            + (1.0 - g) * (1.0 - fold) * (r - 0.2) * 3.4
         let d = wrap(a - f).abs() * r
         if d < 0.25 * (1.0 - r / long * 0.8) { return !(d < 0.06 && std.f32.rem_euclid(r * 8.0 + k, 1.0) < 0.42 && r < long * 0.85) }
     }
     false
 }
 
-fn three_jaws(u: f32, v: f32, g: f32, t: f32) -> bool {
+/// In: the jaws stab up one after another. Out: it splits, and the three pieces sink on their own.
+fn three_jaws(u0: f32, v0: f32, g: f32, t: f32) -> bool {
+    let sway = 0.12 * std.f32.sin(t * 6.0)
+    let one = std.f32.floor((std.f32.atan2(v0, u0) + sway) / std.f32.TAU * 3.0 + 0.5)
+    let nth = std.f32.rem_euclid(one, 3.0)
+    let gone = leave(t, 0.02 + 0.14 * nth, 0.7)
+    if std.f32.hypot(u0, v0) > 1.7 + gone { return false }
+    let dir = one * std.f32.TAU / 3.0 - sway
+    let small = 1.0 - 0.5 * std.f32.max(0.0, gone)
+    let u = (u0 - std.f32.cos(dir) * 1.25 * gone) / small
+    let v = (v0 - std.f32.sin(dir) * 1.25 * gone) / small
     let r = std.f32.hypot(u, v)
-    let a = std.f32.atan2(v, u) + 0.12 * std.f32.sin(t * 6.0)
+    let a = std.f32.atan2(v, u) + sway
+    let mine = std.f32.floor(a / std.f32.TAU * 3.0 + 0.5)
+    if gone > 0.0 && std.f32.rem_euclid(mine, 3.0) != nth { return false }
     let p = 1.0 - (std.f32.rem_euclid(a / std.f32.TAU * 3.0 + 0.5, 1.0) - 0.5).abs() * 2.0 // 1 along a jaw, 0 between two
-    let one = std.f32.floor(a / std.f32.TAU * 3.0 + 0.5)
-    let edge = 0.62 - 0.1 * g + (0.85 + 0.14 * std.f32.sin(t * 10.0 + one * 2.1)) * g * std.f32.pow(p, 1.2) + 0.03 * std.f32.sin(t * 14.0 + a * 6.0)
+    let stab = swing(t, 0.06 + 0.24 * nth, 0.34)
+    let edge = (0.62 - 0.1 * g + (0.85 + 0.14 * std.f32.sin(t * 10.0 + one * 2.1)) * g * std.f32.pow(p, 1.2) + 0.03 * std.f32.sin(t * 14.0 + a * 6.0)) * stab
+        + 0.75 * p * p * p * stab * (1.0 - smoothstep(0.3, 0.62, t - 0.24 * nth))
     let m = 0.42 * g
     if r > edge { return false }
     if r < m { return r > m - 0.2 * teeth(a, 12.0) }
@@ -115,11 +148,14 @@ fn three_jaws(u: f32, v: f32, g: f32, t: f32) -> bool {
     !(p > 0.93 && r > m + 0.12 && r < edge - 0.15)
 }
 
-/// It comes straight up, jaws first.
+/// In: it circles, then comes straight up, jaws first. Out: head under first, and the tail slaps last.
 fn big_fish(u: f32, v: f32, g: f32, t: f32) -> bool {
+    let under = 3.3 * smoothstep(0.3, 1.0, left(t))
+    if under > 0.0 && v < under - 1.2 + 0.12 * std.f32.sin(u * 9.0 + t * 20.0) { return false }
+    let flap = 1.0 + 1.2 * smoothstep(0.35, 0.6, left(t))
     let down = v - 0.05
     if down > 0.0 {
-        let x = (u + 0.2 * std.f32.sin(t * 15.0 - v * 3.4) * std.f32.min(1.5, v)).abs()
+        let x = (u + 0.2 * flap * std.f32.sin(t * 15.0 - v * 3.4) * std.f32.min(1.5, v)).abs()
         let wide = 0.62 * (1.0 - std.f32.pow(down / 1.7, 1.4))
         if down < 1.6 && x < wide { return !((x - wide * 0.72).abs() < 0.03 && down > 0.1) }
         return (down > 1.3 && down < 2.0 && x < (down - 1.2) * 0.75) || (down > 0.25 && down < 0.75 && x < wide + (down - 0.2) * 0.6)
@@ -134,88 +170,33 @@ fn big_fish(u: f32, v: f32, g: f32, t: f32) -> bool {
     g > 0.1 && along > 0.15 && along < 1.0 && off < 0.0 && off > -0.24 * tooth(along / 0.21)
 }
 
-/// Two pincers close on the body from both sides; the crab hangs below it.
-fn crab(u: f32, v: f32, g: f32, t: f32) -> bool {
-    let s = u.abs()
-    let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
-    let bob = 0.05 * std.f32.sin(t * 13.0 + side)
-    let clack = 1.0 - 0.45 * std.f32.max(0.0, std.f32.sin(t * 17.0 + side * 1.57)) * std.f32.min(1.0, g)
-    let cx = 0.42 + 0.42 * g + 0.05 * std.f32.sin(t * 9.0 + side)
-    let lift = smoothstep(BITE - 0.32, BITE - 0.1, t) * (1.0 - smoothstep(BITE - 0.08, BITE, t))
-    let feed_up = if t > BITE + 0.15 && t < BITE + 0.95 { std.f32.max(0.0, std.f32.sin((t - BITE) * 15.0 + side * 1.57)) } else { 0.0 }
-    let cy = -0.12 + bob - 0.3 * lift + 0.34 * feed_up
-    let x = cx - s // towards the middle
-    let y = v - cy
-    let r = oval(x, y, 0.42, 0.34)
-    if r < 1.0 {
-        let cut = 0.08 + 0.85 * g * clack
-        if x > -0.12 && y.abs() < (x + 0.12) * cut { return g > 0.15 && x < 0.32 && y.abs() > (x + 0.12) * cut - 0.09 * tooth(x * 7.0) }
-        return true
-    }
-    if stroke(s, v, cx + 0.3, cy + 0.12, 1.12, 0.5) < 0.1 || stroke(s, v, 1.12, 0.5, 0.6, 0.85) < 0.09 { return true }
-    let eye = std.f32.hypot(s - 0.2, v - 0.42 - bob)
-    if eye < 0.11 { return eye > 0.05 }
-    if stroke(s, v, 0.2, 0.5, 0.22, 0.75) < 0.045 { return true }
-    let shell = oval(u, v - 0.98, 0.72, 0.38)
-    if shell < 1.0 { return !(shell > 0.74 && shell < 0.84) && !(v > 0.95 && v < 1.0 && s < 0.25) }
-    for i in 0..3i32 {
-        let k = i.to_f32()
-        let w = 0.13 * std.f32.sin(t * 21.0 + k * 2.1 + side * 1.57)
-        if stroke(s, v, 0.6, 1.0 + k * 0.1, 1.0 + w, 0.92 + k * 0.24) < 0.05 || stroke(s, v, 1.0 + w, 0.92 + k * 0.24, 1.16 + w, 1.2 + k * 0.24) < 0.04 { return true }
-    }
-    false
-}
-
-/// A giant shell with a jagged lip, and one eye deep inside.
-fn clam(u: f32, v: f32, g: f32, t: f32) -> bool {
-    let q = 1.0 - (u / 1.15) * (u / 1.15)
-    if q <= 0.0 { return false }
-    let zig = 0.26 * (tooth(u * 2.2 + 0.5) - 0.5) + 0.05 * std.f32.sin(u * 5.0 - t * 12.0) * g
-    let y = (v - zig).abs() - 0.62 * g * std.f32.sqrt(q)
-    if y < 0.0 {
-        let eye = std.f32.hypot(u - 0.34 * (smoothstep(0.94, 1.0, t) * 2.0 - 1.0) * (1.0 - smoothstep(1.06, 1.12, t)), v)
-        return g > 0.5 && v.abs() < 0.24 * wink(t, 1.03) && ((eye > 0.15 && eye < 0.24) || eye < 0.07)
-    }
-    if y < 0.03 && g < 0.1 { return false }
-    let high = (0.78 - 0.24 * g) * std.f32.sqrt(q) * (1.0 + 0.05 * std.f32.cos(u * 13.8))
-    if y > high { return false }
-    let fan = u / (0.62 + 0.5 * y / high)
-    !(y > 0.2 && y < high - 0.08 && std.f32.rem_euclid(fan * 2.2 + 0.5, 1.0) < 0.12)
-}
-
-fn skull(u: f32, v0: f32, g: f32, t: f32) -> bool {
-    let v = v0 + 0.42
-    let s = u.abs()
-    let eye = std.f32.hypot(s - 0.31, v + 0.2)
-    if eye < 0.23 { return std.f32.hypot(s - 0.31 - 0.08 * std.f32.cos(t * 13.0), v + 0.2 - 0.08 * std.f32.sin(t * 13.0)) < 0.085 * swing(t, 0.6, 0.2) }
-    if v > 0.02 && v < 0.2 && s < (v - 0.02) * 0.55 { return false }
-    if oval(u, v + 0.28, 0.8, 0.66) < 1.0 && v < 0.24 { return !(stroke(u, v, 0.1, -0.95, 0.02, -0.72) < 0.03 || stroke(u, v, 0.02, -0.72, 0.16, -0.55) < 0.03) }
-    if s < 0.46 && v >= 0.24 && v < 0.42 { return std.f32.rem_euclid(u * 5.4 + 0.5, 1.0) > 0.2 }
-    let low = v - 0.44 - 0.62 * g - 0.07 * std.f32.sin(t * 38.0) * (0.25 + g)
-    if low > 0.0 && low < 0.17 && s < 0.42 { return std.f32.rem_euclid(u * 5.4, 1.0) > 0.2 }
-    if low >= 0.17 && low < 0.42 && s < 0.56 - (low - 0.17) * 0.8 { return true }
-    s > 0.44 && s < 0.6 && v > 0.1 && low < 0.3 // the hinge
-}
-
+/// In: a bead that opens like an umbrella, and lets its strands fall out. Out: it folds inside out.
 fn jelly(u: f32, v: f32, g: f32, t: f32) -> bool {
     let r = std.f32.hypot(u, v)
+    if r > 2.1 { return false }
     let a = std.f32.atan2(v, u)
-    let bell = 0.7 + 0.2 * g + 0.15 * std.f32.sin(t * 15.7 - 0.8) + 0.05 * std.f32.cos(a * 12.0)
+    let z = left(t)
+    let fold = leave(t, 0.0, 0.5)
+    let bell = (0.7 + 0.2 * g + 0.15 * std.f32.sin(t * 15.7 - 0.8) + 0.05 * std.f32.cos(a * 12.0)) * (0.2 + 0.8 * swing(t, 0.32, 0.4)) * (1.0 - 0.85 * fold)
+    let cut = 2.0 * smoothstep(0.5, 1.0, z)
     if r < bell {
+        if cut > 0.0 { return r > cut }
         let m = 0.44 * g
         if r < m { return r > m - 0.16 * teeth(a + 0.4 * std.f32.sin(t * 8.0), 9.0) }
         let f = wrap(a * 4.0 + 0.6 * std.f32.sin(t * 5.0)) / 4.0
-        let petal = oval(r - m - 0.2, f * r, 0.13, 0.2)
+        let spot = std.f32.max(0.02, smoothstep(0.6, 0.95, t) * (1.0 - smoothstep(0.0, 0.3, z)))
+        let petal = oval(r - m - 0.2, f * r, 0.13 * spot, 0.2 * spot)
         if petal < 1.0 { return petal < 0.45 }
         return true
     }
-    let long = 1.5 + 0.2 * std.f32.sin(a * 5.0 + 1.0) - 0.26 * std.f32.sin(t * 15.7 - 2.2)
-    if r > long { return false }
-    let f = a + 0.3 * std.f32.sin(r * 7.0 - t * 10.0) + (1.0 - g) * (r - 0.6) * 1.6
+    let reach = swing(t, 0.6, 0.45)
+    let long = bell + (1.5 + 0.2 * std.f32.sin(a * 5.0 + 1.0) - 0.26 * std.f32.sin(t * 15.7 - 2.2) - 0.7) * reach + 0.35 * fold
+    if r > long || r < cut { return false }
+    let f = a + (1.0 - 0.8 * fold) * (0.3 * std.f32.sin(r * 7.0 - t * 10.0) + (1.0 - g) * (r - 0.6) * 0.8)
     (std.f32.rem_euclid(f / std.f32.TAU * 8.0, 1.0) - 0.5).abs() * r < 0.24 * (1.15 - r / long)
 }
 
-/// A moray that ties itself in a knot around the body, and bites into the middle.
+/// In: it draws a ring round the meal with its own body. Out: it winds down a hole in the middle.
 fn moray(u0: f32, v0: f32, g: f32, t: f32) -> bool {
     let c = std.f32.cos(t * 1.8)
     let s = std.f32.sin(t * 1.8)
@@ -224,7 +205,7 @@ fn moray(u0: f32, v0: f32, g: f32, t: f32) -> bool {
     let r = std.f32.hypot(u, v)
     let a = std.f32.rem_euclid(std.f32.atan2(v, u), std.f32.TAU)
     // the head, reaching in from the right: a wedge that splits in two toothed jaws
-    let come = swing(t, 0.62, 0.26) * (1.0 - smoothstep(BITE + 1.0, BITE + 1.4, t))
+    let come = swing(t, 0.85, 0.28) * (1.0 - smoothstep(0.0, 0.2, left(t)))
     let x = 0.62 - u + 0.8 * (1.0 - come) - 0.16 * (1.0 - g) + 0.05 * std.f32.sin(t * 16.0)
     let y = v.abs()
     if come > 0.5 && std.f32.hypot(u - 0.52, y - 0.17) < 0.07 { return false }
@@ -234,64 +215,47 @@ fn moray(u0: f32, v0: f32, g: f32, t: f32) -> bool {
         if y < out && y > split { return !(g < 0.15 && x > 0.12 && y < 0.03) }
         if x > 0.25 && y <= split && y > split - 0.2 * tooth(x * 5.0) { return true }
     }
-    // the body: one turn round the meal, thinner to the tail
-    let turn = a - 0.2
-    let long = 6.1 * smoothstep(0.02, 0.85, t) * (1.0 - smoothstep(BITE + 0.75, BITE + 1.55, t))
-    if turn < 0.0 || turn > long { return false }
-    let mid = 0.78 + 0.3 * g - 0.1 * jolt(t, 1.5) * std.f32.sin((t - BITE) * 12.0).abs() + turn * 0.03 + 0.08 * std.f32.sin(turn * 3.0 - t * 15.0)
-    let half = 0.21 * std.f32.sqrt(std.f32.max(0.0, 1.0 - turn / (long + 0.1)))
-    let d = (r - mid).abs()
-    d < half && !(d < half * 0.45 && std.f32.rem_euclid(turn * 1.6 - t * 1.6, 1.0) < 0.3)
-}
-
-/// A snapping turtle: the beak, the plates of its shell, four paddling feet.
-fn snapper(u: f32, v0: f32, g: f32, t: f32) -> bool {
-    let v = v0 - 0.12
-    let s = u.abs()
-    let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
-    let shell = oval(u, v - 0.95, 0.85, 0.7)
-    if shell < 1.0 && v > 0.36 {
-        if shell > 0.8 { return shell > 0.87 }
-        return !((s - 0.27).abs() < 0.035 || (v - 0.72).abs() < 0.03 || (v - 1.12).abs() < 0.03)
+    // the body lies along a path: a ring, that from 0 on winds inwards
+    let slid = 13.5 * smoothstep(0.08, 1.0, left(t))
+    let long = 6.1 * smoothstep(0.02, 1.0, t)
+    let ring = 0.78 + 0.3 * g - 0.1 * jolt(t, 1.5) * std.f32.sin((t - BITE) * 12.0).abs()
+    for i in 0..3i32 {
+        let path = 0.2 - a + std.f32.TAU * i.to_f32() // how far past the head's old place
+        let turn = slid - path // 0 at the head, long at the tail
+        if turn < 0.0 || turn > long { continue }
+        let in_by = std.f32.max(0.0, path)
+        let calm = std.f32.exp(-in_by * 0.23)
+        let mid = (ring + std.f32.clamp(-path, 0.0, 6.1) * 0.03 + 0.08 * std.f32.sin(turn * 3.0 - t * 15.0)) * calm
+        let half = 0.21 * std.f32.sqrt(std.f32.max(0.0, 1.0 - turn / (long + 0.1))) * (0.25 + 0.75 * calm)
+        let d = (r - mid).abs()
+        if d < half { return !(d < half * 0.45 && std.f32.rem_euclid(turn * 1.6 - t * 1.6, 1.0) < 0.3) }
     }
-    let row = 0.3 * std.f32.sin(t * 17.4 - 0.6 + side * 0.4)
-    if stroke(s, v, 0.6, 0.55, 1.12 - 0.36 * smoothstep(BITE + 0.75, BITE + 1.05, t), 0.32 + row) < 0.14 || stroke(s, v, 0.55, 1.4, 0.95 - 0.3 * smoothstep(BITE + 0.75, BITE + 1.05, t), 1.6 - row) < 0.12 { return true }
-    let tuck = smoothstep(BITE + 0.75, BITE + 1.05, t)
-    let neck = 0.24 * smoothstep(BITE - 0.3, BITE - 0.1, t) - 0.42 * smoothstep(BITE - 0.08, BITE, t) + 0.18 * smoothstep(BITE + 0.1, BITE + 0.4, t) + 0.55 * tuck
-    let hu = u - 0.13 * std.f32.sin((t - BITE) * 27.0) * jolt(t, 2.2)
-    let hv = v - neck
-    let hs = hu.abs()
-    if stroke(u, v, 0.0, 0.5, hu - u, 0.2 + neck) < 0.17 { return true }
-    let eye = std.f32.hypot(hs - 0.24, hv - 0.1)
-    if eye < 0.07 { return false }
-    if oval(hu, hv - 0.16, 0.42, 0.3) < 1.0 { return true }
-    // the beak opens upwards, each half hooked at the tip
-    let swing = 0.5 * g
-    let c = std.f32.cos(swing)
-    let d = std.f32.sin(swing)
-    let x = hs - 0.08
-    let y = 0.1 - hv
-    let along = y * c + x * d
-    let off = x * c - y * d
-    if along > -0.1 && along < 0.72 && off < 0.3 * std.f32.sqrt(std.f32.max(0.0, 1.0 - along / 0.75)) && off > -0.09 { return !(g < 0.15 && hs < 0.02) }
-    along > 0.55 && along < 0.75 && off > -0.34 && off < 0.05 && off > -(0.75 - along) * 2.4 && g > 0.1
+    false
 }
 
-/// Not one but many: a ring of small mouths, all pulling at once.
+/// Not one but many. In: a whirling ball that bursts open. Out: they turn tail and dart off, one by one.
 fn little_ones(u: f32, v: f32, g: f32, t: f32) -> bool {
+    if left(t) <= 0.0 && std.f32.hypot(u, v) > 1.9 { return false }
+    let burst = swing(t, 0.55, 0.4)
     for i in 0..6i32 {
         let k = i.to_f32()
-        let a = k * std.f32.TAU / 6.0 + t * 1.3 + 0.22 * std.f32.sin(t * 8.0 + k * 3.0)
-        let late = std.f32.rem_euclid(k * 5.0, 6.0) * 0.08
-        let gone = std.f32.clamp((t - BITE - 0.7 - late) / 0.6, 0.0, 1.0)
-        let here = ease_out((t - 0.05 - late) / 0.5)
-        let near = (0.2 + 0.8 * here) * (1.0 - 0.75 * gone) // small is deep
-        let far = 0.46 + 0.4 * g + 0.3 * (1.0 - here) + 0.9 * gone * gone + 0.2 * std.f32.sin(t * 15.0 + k * 2.4)
+        let gone = std.f32.clamp((left(t) - 0.1 * std.f32.rem_euclid(k * 5.0, 6.0)) / 0.5, 0.0, 1.0)
+        let a = k * std.f32.TAU / 6.0 + t * 1.3 + 0.22 * std.f32.sin(t * 8.0 + k * 3.0) - 7.0 * (1.0 - smoothstep(0.0, 0.85, t))
+        let near = (0.55 + 0.45 * burst) * (1.0 - 0.6 * gone * gone) // small is deep
+        let dash = gone * gone * (2.4 * gone - 1.4)
+        let far = (0.46 + 0.4 * g + 0.2 * std.f32.sin(t * 15.0 + k * 2.4)) * (0.35 + 0.65 * burst) + 1.5 * dash
         let c = std.f32.cos(a)
         let s = std.f32.sin(a)
-        let x = (far - (u * c + v * s)) / near // towards the middle
-        let y = (v * c - u * s) / near
-        let snap = 0.2 + 1.1 * std.f32.max(0.0, std.f32.sin(t * 20.0 + k * 1.9))
+        let x0 = (far - (u * c + v * s)) / near // towards the middle
+        let y0 = (v * c - u * s) / near
+        if x0 * x0 + y0 * y0 > 0.62 { continue }
+        // in the ball they swim after each other; then they face the meal; then they turn round
+        let h = 1.571 * (1.0 - smoothstep(0.5, 0.85, t)) + std.f32.PI * smoothstep(0.0, 0.4, gone)
+        let ch = std.f32.cos(h)
+        let sh = std.f32.sin(h)
+        let x = x0 * ch + y0 * sh
+        let y = y0 * ch - x0 * sh
+        let snap = 0.2 + 1.1 * std.f32.max(0.0, std.f32.sin(t * 20.0 + k * 1.9)) * (1.0 - gone)
         if oval(x, y, 0.38, 0.27) < 1.0 {
             if std.f32.hypot(x + 0.06, y.abs() - 0.14) < 0.055 { return false }
             return !(x > 0.0 && y.abs() < x * snap - 0.07 * tooth(x * 9.0))

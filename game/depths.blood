@@ -4,9 +4,9 @@ namespace game
 // touch anything. The eyes move in jerks, 14 a second, like drawings by hand; the eater
 // moves smoothly, from one strong pose to the next.
 
-const STIR: f32 = 0.45 // the plume goes first
-pub const EAT_BITE: f32 = 1.65
-const EAT_END: f32 = 3.4
+const STIR: f32 = 0.25 // the plume goes first
+pub const EAT_BITE: f32 = 1.8 // STIR + BITE
+const EAT_END: f32 = 3.8
 const JERKS: f32 = 14.0
 const EYES_FIRST: f32 = 6.5 // then every 30 s, clear of the big tens and the lightning
 const EYES_DUR: f32 = 3.2
@@ -56,7 +56,7 @@ fn eyes_y(w: World) -> f32 {
 fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, o: Pose, t: f32, thin: f32) needs { std.Unsafe } {
     let c = std.f32.cos(o.ang)
     let s = std.f32.sin(o.ang)
-    let r = std.f32.ceil(o.size * 2.2).to_i32()
+    let r = std.f32.ceil(o.size * (if left(t) > 0.0 && (look == 11 || look == 3) { 2.8 } else { 2.2 })).to_i32()
     let x0 = std.f32.floor(o.x).to_i32()
     let y0 = std.f32.floor(o.y).to_i32()
     for py in std.num.max(0i32, y0 - r)..std.num.min(gh.to_i32(), y0 + r) {
@@ -71,11 +71,11 @@ fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, o: Pose, t: f32
 }
 
 fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
-    let d = m.t - STIR
-    if d < 0.0 || m.t >= EAT_END { return }
+    if m.t < STIR || m.t >= EAT_END { return }
+    let d = hold(m.t - STIR)
     // where it was a moment ago, thinned out: a trail behind every quick move
     // (never while it hovers: that would fill its eyes and teeth)
-    let quick = d < 0.75 || (d - BITE).abs() < 0.07 || d > BITE + 0.9
+    let quick = d < 0.6 || (d - BITE).abs() < 0.07 || left(d) > 0.6
     for i in 1..3i32 {
         if !quick { break }
         let back = d - 0.04 * i.to_f32()
@@ -108,7 +108,7 @@ pub fn draw_burps(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
         if m.t >= EAT_END { continue }
         for i in 0..14i32 {
             let early = i < 5
-            let d = m.t - (if early { STIR + 0.4 + 0.07 * i.to_f32() } else { EAT_BITE + 0.1 + 0.09 * (i - 5).to_f32() })
+            let d = m.t - (if early { STIR + 0.75 + 0.07 * i.to_f32() } else { EAT_BITE + 0.1 + 0.09 * (i - 5).to_f32() })
             if d <= 0.0 || d >= 0.45 { continue }
             let wide: f32 = if early { 32.0 } else { 20.0 }
             let x = m.x + wide * (hash_u32(i) - 0.5) + 1.5 * std.f32.sin(d * 14.0 + i.to_f32())

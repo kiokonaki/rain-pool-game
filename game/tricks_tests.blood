@@ -103,3 +103,23 @@ test "every meal brings another eater, and all of them turn up" {
     }
     assert seen == (1u32 << LOOKS) - 1
 }
+
+test "every eater comes from nothing, moves without a jump, and leaves nothing" {
+    for look in 0..LOOKS {
+        let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: look }
+        let was = eater_pose(m, 0.0)
+        assert was.ink < 0.05
+        for i in 1..210i32 {
+            let d = i.to_f32() / 60.0
+            let o = eater_pose(m, d)
+            let bite = (d - BITE).abs() < 0.12 // the one moment that may hit hard
+            assert bite || (std.f32.hypot(o.x - was.x, o.y - was.y) < 4.0 && (o.size - was.size).abs() < 3.0 && (o.ang - was.ang).abs() < 0.35 && (o.gape - was.gape).abs() < 0.2)
+            was = o
+        }
+        for i in 0..100i32 {
+            let u = (i % 10).to_f32() * 0.3 - 1.35
+            let v = (i / 10).to_f32() * 0.3 - 1.35
+            assert was.ink < 0.05 || !in_eater(look, u, v, was.gape, 3.5)
+        }
+    }
+}
