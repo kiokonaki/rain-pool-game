@@ -89,3 +89,17 @@ test "the eyes look at the fish" {
     }
     assert right > 50
 }
+
+test "every meal brings another eater, and all of them turn up" {
+    let w = still_pond()
+    let seen: u32 = 0
+    let last = LOOKS
+    for i in 0..300u32 {
+        w.meals[0] = no_spot()
+        feed(mut w, 50.0, 50.0, KIND_HUNTER)
+        assert w.meals[0].look != last && w.meals[0].look < LOOKS
+        last = w.meals[0].look
+        seen = seen | (1u32 << last)
+    }
+    assert seen == (1u32 << LOOKS) - 1
+}

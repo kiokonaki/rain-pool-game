@@ -33,7 +33,7 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
   - `game/juice.blood`: game feel (near-miss slow motion, hit freeze and iris, jelly fish, crowns, bursts, lightning, big tens). It never moves a hitbox or the score clock.
   - `game/moments.blood`: the arrival, lunge line, eel light, crashes, record, bones and the top 10 raining in. The clock starts when the opening drop lands.
   - `game/thrills.blood`: falling streaks, spray, the edge slap, heartbeat, enemies rising, dizzy hunters and the ghost of your best run (the page records it in localStorage, `rp-ghost`).
-  - `game/depths.blood`: what lives below: the eater that comes up for the dead, and the eyes.
+  - `game/depths.blood` & `game/eaters.blood`: what lives below: the eyes, and the eater that comes up for the dead, with twelve looks picked at random.
   - `game/tricks.blood`: riding waves, the rewind before a new run, the hunter's jaws, the plume, cut rings, the puffer let go, the last breath.
   - `game/water.blood`: blows the grid up to 540x720 and rolls the pond surface: real waves in dark grey grain that drops and swimmers make, and that bounce off the edge.
   - `game/main.blood`: wasm32 FFI exports (`tick`, `width`, `height`, `state_bytes`, input/board/sfx bridges).

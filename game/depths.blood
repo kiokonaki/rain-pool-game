@@ -17,7 +17,9 @@ pub fn feed(mut w: World, x: f32, y: f32, kind: u32) {
         if m.t >= EAT_END { free = std.num.min(free, i) }
         else if std.f32.hypot(m.x - x, m.y - y) < 50.0 { return }
     }
-    if free < 9 { w.meals[free] = Spot { x: x, y: y, t: 0.0, kind: kind } }
+    if free == 9 { return }
+    w.look = (w.look + 1 + rng_next_u32(mut w) % (LOOKS - 1)) % LOOKS // any face but the last one
+    w.meals[free] = Spot { x: x, y: y, t: 0.0, kind: kind, look: w.look }
 }
 
 pub fn tick_depths(mut w: World, dt: f32) {
@@ -49,37 +51,6 @@ fn eyes_y(w: World) -> f32 {
     if (std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() & 1) == 0 { 78.0 } else { 172.0 }
 }
 
-/// 0 between two teeth, 1 at a tip.
-fn tooth(x: f32) -> f32 { 1.0 - (std.f32.rem_euclid(x, 1.0) - 0.5).abs() * 2.0 }
-
-/// How far a point is from a stroke.
-fn stroke(u: f32, v: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
-    let x = c - a
-    let y = d - b
-    let k = std.f32.clamp(((u - a) * x + (v - b) * y) / (x * x + y * y), 0.0, 1.0)
-    std.f32.hypot(u - a - x * k, v - b - y * k)
-}
-
-/// The old angler, seen from above as it comes up: is this point part of it? One is its edge,
-/// `g` how far its mouth is open.
-fn angler(u: f32, v: f32, g: f32, t: f32) -> bool {
-    let sway = std.f32.sin(t * 8.0) * 0.12
-    if std.f32.hypot(u - 0.35 - sway, v + 1.2) < 0.15 { return true }
-    if stroke(u, v, 0.0, -0.7, 0.2 + sway * 0.4, -1.15) < 0.045 || stroke(u, v, 0.2 + sway * 0.4, -1.15, 0.35 + sway, -1.2) < 0.045 { return true }
-    let eye = std.f32.hypot(u.abs() - 0.5, v + 0.42)
-    if eye < 0.2 { return eye < 0.08 }
-    let y0 = (v - 0.05) / 0.86
-    if u * u + y0 * y0 > 1.0 {
-        return u.abs() > 0.8 && u.abs() < 1.25 && (v - 0.05 - 0.12 * std.f32.sin(t * 12.0 + u * 4.0)).abs() < (u.abs() - 0.7) * 0.6
-    }
-    let q = 1.0 - (u / 0.78) * (u / 0.78)
-    if q <= 0.0 { return true }
-    let y = v - 0.28
-    let gap = (0.6 * g + 0.03) * std.f32.sqrt(q)
-    if y.abs() > gap { return true }
-    g > 0.1 && gap - y.abs() < (0.42 * tooth(u * 3.5) + 0.02) * std.f32.min(1.0, g * 1.4) * (if y < 0.0 { 1.0 } else { 0.75 })
-}
-
 fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsafe } {
     let d = m.t - 0.6 // the plume goes first
     if d < 0.0 || m.t >= EAT_END { return }
@@ -96,7 +67,7 @@ fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsa
     let s = std.f32.sin(a)
     let x = m.x + 3.5 * std.f32.sin(t * 6.3) * (1.0 - up * 0.4) + hash_u32(ki) * 1.4 - 0.7
     let y = m.y + 2.5 * std.f32.cos(t * 7.7) + hash_u32(ki + 50) * 1.4 - 0.7
-    let r = std.f32.ceil(size * 1.6).to_i32()
+    let r = std.f32.ceil(size * 2.1).to_i32()
     let x0 = std.f32.floor(x).to_i32()
     let y0 = std.f32.floor(y).to_i32()
     for py in std.num.max(0i32, y0 - r)..std.num.min(gh.to_i32(), y0 + r) {
@@ -105,7 +76,7 @@ fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsa
             let n = hash_u32(px / 4 * 31 + py / 4 * 77 + ki * 13) * 1.5 - 0.75
             let e = (px.to_f32() + 0.5 + n - x) / size / (1.0 + gulp)
             let f = (py.to_f32() + 0.5 - n - y) / size / (1.0 - gulp)
-            if angler(e * c + f * s, f * c - e * s, g, t) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
+            if in_eater(m.look, e * c + f * s, f * c - e * s, g, t) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
         }
     }
 }
@@ -170,10 +141,13 @@ pub fn draw_eyes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
                 let v = dy.to_f32()
                 let far = std.f32.hypot(dx.to_f32() - look_x, v - look_y)
                 let glint = std.f32.hypot(dx.to_f32() - look_x + 1.6, v - look_y + 1.6) < 1.1
-                if v.abs() < edge && (far > hole || glint) { plot_px(p, gw, gh, cx + dx.to_f32(), cy + v) }
+                // thin in the white, thicker at the lids and in the ring around the pupil
+                let rim = v.abs() / std.f32.max(1.0, edge)
+                let ink = 0.2 + 0.4 * rim * rim * rim + 0.5 * std.f32.max(0.0, 1.0 - (far - hole) / 2.2)
+                if v.abs() < edge && (far > hole || glint) { plot_a(p, gw, gh, cx + dx.to_f32(), cy + v, if glint { 2.0 } else { ink }) }
                 // the brow, lower towards the nose
                 let brow = -edge - 3.0 - u * sign * 2.5
-                if u.abs() < 0.85 && v <= brow && v > brow - 1.5 { plot_px(p, gw, gh, cx + dx.to_f32(), cy + v) }
+                if u.abs() < 0.85 && v <= brow && v > brow - 2.0 { plot_a(p, gw, gh, cx + dx.to_f32(), cy + v, 0.6) }
             }
         }
     }
