@@ -38,6 +38,8 @@ const px = e.blood_alloc(MAX_W * MAX_H * 4, 16) >>> 0;
 
 const BW = e.big_w() >>> 0, BH = e.big_h() >>> 0;
 const big = e.blood_alloc(BW * BH * 4, 16) >>> 0;
+const water = e.blood_alloc(400000, 16) >>> 0; // the waves, kept between frames
+new Uint8Array(e.memory.buffer, water, 400000).fill(0);
 cv.width = BW; cv.height = BH;
 const img = ctx.createImageData(BW, BH);
 let W = 135, H = 180; // the game grid, for pointer positions
@@ -266,7 +268,7 @@ function loop(now) {
   e.tick(st, px, dtMs >>> 0, bits >>> 0, Math.max(0, Math.floor(ix)) >>> 0, Math.max(0, Math.floor(iy)) >>> 0);
 
   W = e.grid_w(st) >>> 0; H = e.grid_h(st) >>> 0;
-  e.compose(st, px, big);
+  e.compose(st, px, big, water);
   img.data.set(new Uint8Array(e.memory.buffer, big, BW * BH * 4));
   ctx.putImageData(img, 0, 0);
 
