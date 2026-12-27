@@ -17,7 +17,7 @@ OLD = dict(drop=[(950, .32, 28, 0)], big=[(510, .5, 16, 0)], hunter=[(230, .3, 1
 # dB against the old one. The tell is a warning and was close to silent; school and pop were too.
 # Low voices now have overtones that carry, so they come down a little.
 # The rain falls hundreds of times a run, so it sits lower, and far drops lie well behind near ones.
-TRIM = dict(drop=-5, far=-18, big=-4, tell=6, school=4, pop=5, eel=-2, hunter=-1, puffer=-1)
+TRIM = dict(drop=-8, far=-23, big=-9, star=-3, kill=-4, puff=-4, tell=6, school=4, pop=1, eel=-2, hunter=-1, puffer=-1)
 
 def old(name):
     x = np.zeros(int(SR * 1.7))

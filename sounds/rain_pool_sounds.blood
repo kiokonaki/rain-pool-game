@@ -57,12 +57,16 @@ priv fn glass(mut tr: audio.sfx.Track, at: f64, f: f64, ms: f64, bright: f64, g:
     tr.strike(ns(at), audio.sfx.ModalMaterial.Glass, f, ms, bright, 0.0, g)
 }
 
-/// One raindrop: a tap with two partials that do not agree, so it is glass and not a note. The pitch
-/// never slides: thirty sliding drops in a row sound like cartoon bubbles. Shorter beads with noise on
-/// top were tried too, and in thick rain they are popcorn.
-priv fn bead(mut tr: audio.sfx.Track, f: f64, tau: f64, g: f64) {
-    bubble(mut tr, 0.0, f, 0.0, tau, g)
-    bubble(mut tr, 0.0, f * u(mut tr, 1.55, 1.68), 0.0, tau * 0.6, g * 0.2)
+/// One raindrop, heard from under the water: low, round and dull. It swells in over att ms, for a hard
+/// start is a click and thick rain is then popcorn. The pitch never slides: that is a cartoon bubble.
+priv fn drip(mut tr: audio.sfx.Track, f: f64, tau: f64, att: f64, part: f64) {
+    let sr = SR.to_f64()
+    for i in 0..(tau * 0.008 * sr).to_u64() {
+        let ms = i.to_f64() * 1000.0 / sr
+        let ph = TAU * f * ms * 0.001
+        let a = if ms < att { 0.5 - 0.5 * std.f64.cos(TAU * 0.5 * ms / att) } else { 1.0 }
+        add(mut tr, i, 0.5 * a * (std.f64.sin(ph) * std.f64.exp(-ms / tau) + part * std.f64.sin(1.6 * ph) * std.f64.exp(-ms / (0.6 * tau))))
+    }
 }
 
 /// Two one-pole low-passes: takes the edge off, like hearing it from under the water.
@@ -84,16 +88,14 @@ priv fn length(name: str) -> f64 {
 
 priv fn play(mut tr: audio.sfx.Track, name: str) {
     if name == "drop" {
-        // a glass bead beside you; the short third partial is what a phone speaker plays
-        bead(mut tr, u(mut tr, 750.0, 1200.0), u(mut tr, 10.0, 20.0), 0.5)
-        bubble(mut tr, 0.0, u(mut tr, 2200.0, 3300.0), 0.0, 4.0, 0.13)
+        drip(mut tr, u(mut tr, 380.0, 640.0), u(mut tr, 11.0, 17.0), 4.0, 0.12)
+        soften(mut tr, 1800.0)
     } else if name == "far" {
-        bead(mut tr, u(mut tr, 650.0, 1200.0), u(mut tr, 5.0, 13.0), 0.5)
-        soften(mut tr, 2600.0)
+        drip(mut tr, u(mut tr, 300.0, 560.0), u(mut tr, 7.0, 12.0), 4.0, 0.12)
+        soften(mut tr, 1200.0)
     } else if name == "big" {
-        bead(mut tr, u(mut tr, 370.0, 560.0), u(mut tr, 22.0, 30.0), 0.5)
-        skin(mut tr, 0.0, 700.0, 5.0, 0.3)
-        soften(mut tr, 3500.0)
+        drip(mut tr, u(mut tr, 190.0, 280.0), u(mut tr, 20.0, 28.0), 6.0, 0.2)
+        soften(mut tr, 1500.0)
     } else if name == "star" {
         let f = u(mut tr, 1900.0, 2900.0)
         glass(mut tr, 0.0, f, u(mut tr, 240.0, 380.0), 0.1, 0.4)
