@@ -43,7 +43,6 @@ pub fn new_run(mut w: World) {
     w.meals = [no_spot(); 2]
     w.visits = [0; 17]
     w.plumes = [no_spot(); 2]
-    w.eye_k = 0
     w.has_token = 0
     for i in 0..MAX_DROPS { w.drops[i].active = 0 }
     for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }

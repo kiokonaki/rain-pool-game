@@ -250,9 +250,6 @@ pub struct World {
     known: [i32; 17] // the body of each eater met in this run
     visits: [u32; 17]
     plumes: [Spot; 2]
-    eye_x: f32
-    eye_y: f32
-    eye_k: i32
     fish: Fish
     has_target: u32
     target_x: f32
@@ -437,9 +434,6 @@ pub fn fresh() -> World {
         visits: [0; 17],
         look: 0,
         plumes: [no_spot(); 2],
-        eye_x: 0.0,
-        eye_y: 0.0,
-        eye_k: 0,
         fish: Fish { x: 112.5, y: 186.0, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI, swim: still() },
         has_target: 0,
         target_x: 112.5,

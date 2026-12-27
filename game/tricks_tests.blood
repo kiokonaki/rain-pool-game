@@ -76,20 +76,6 @@ test "a wave lifts the fish where it passes, and only a big one" {
     assert lift(w, 90.0, 118.0) > 0.4 && lift(w, 90.0, 170.0) == 0.0
 }
 
-test "the eyes look at the fish" {
-    let w = still_pond()
-    w.run_time = 7.0
-    w.fish.x = 170.0
-    w.fish.y = eyes_y(w)
-    let right: u32 = 0
-    for i in 0..100u32 {
-        w.run_time = w.run_time + 0.02
-        tick_depths(mut w, 0.02)
-        if w.eye_x > 0.9 { right = right + 1 }
-    }
-    assert right > 50
-}
-
 test "every meal brings another eater, and all of them turn up" {
     let w = still_pond()
     let seen: u32 = 0

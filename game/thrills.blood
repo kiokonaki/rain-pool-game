@@ -177,7 +177,6 @@ pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
             }
         }
     }
-    draw_eyes(p, gw, gh, w)
     for i in 0..(gw * gh) { if p.read_at(i * 4) == 1 { p.write_at(i * 4, INK_DEEP) } }
 }
 
