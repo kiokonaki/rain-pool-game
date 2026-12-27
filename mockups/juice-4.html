@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rain Pool: juice, batch 4</title>
+<meta name="claude:search" content="A fourth set of nine game juice ideas, three each from Opus, Astra and Neon, for Rain Pool, a 1-bit pixel fish game with dark grey waves. Each idea loops as a small live scene, the game now on the left and the juiced version on the right. Buttons pause it or slow it down. Black page, white pixels.">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:#eee;font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:1180px;margin:auto;padding:0 16px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-top:24px}
+h1{font-size:34px;line-height:1.05;font-weight:600;margin:0}
+nav{display:flex;gap:8px}button{min-height:44px;padding:0 16px;background:#000;color:#999;border:1px solid #333;border-radius:6px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#fff;border-color:#fff}button:focus-visible{outline:2px solid #f06b42;outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:44px 36px;padding-block:28px 72px}
+.p{display:grid;grid-template-columns:1fr 1fr;gap:8px}figure{margin:0}
+canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border:1px solid #2a2a2a}
+figcaption{color:#888;font-size:14px;padding-top:4px}
+h2{font-size:21px;line-height:1.2;font-weight:600;margin:10px 0 4px}small{color:#888;font-size:14px;font-weight:400;margin-left:6px}p{margin:0;color:#aaa;max-width:60ch}
+</style></head><body>
+<header><h1>Rain Pool: juice, batch 4</h1><nav><button data-s="0">Pause</button><button data-s=".3">Slow</button><button data-s="1">Normal</button></nav></header><main id="m"></main>
+<script>{
+const TAU=Math.PI*2,W=88,H=88,N=W*H,{sin,cos,floor,hypot,atan2,exp,min,max,abs,PI}=Math;let on=new Uint8Array(N),mid=new Uint8Array(N);
+// ---- the game's own drawing code ----
+const hash=n=>{let x=Math.imul(n>>>0,0x9e3779b9)^0x85ebca6b;x^=x>>>15;x=Math.imul(x,0x2c1b3c6d);x^=x>>>12;return(x&0xffff)/65535};
+const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5],bayer=(x,y)=>(B[(y&3)*4+(x&3)]+.5)/16;
+const clamp=(v,a,b)=>min(b,max(a,v)),ease=x=>1-(1-clamp(x,0,1))**3,lerp=(a,b,k)=>a+(b-a)*k;
+const plot=(x,y,v=1)=>{x=floor(x);y=floor(y);if(x>=0&&x<W&&y>=0&&y<H)on[y*W+x]=v};
+const dith=(x,y,a)=>{if(a>bayer(floor(x),floor(y)))plot(x,y)};
+function ring(cx,cy,r,al,gaps,seed){const n=max(8,Math.ceil(TAU*r))*2;for(let s=0;s<n;s++){const a=s/n*TAU;if(hash(seed+floor(a*r/4))>=gaps)dith(cx+r*cos(a),cy+r*sin(a),al)}}
+function disc(cx,cy,r,d){for(let y=floor(cy-r);y<=cy+r;y++)for(let x=floor(cx-r);x<=cx+r;x++)if(hypot(x+.5-cx,y+.5-cy)<r)dith(x,y,d)}
+const F={0:"111101101101111",1:"010110010010111",2:"111001111100111",3:"111001111001111",4:"101101111001001",5:"111100111001111",6:"111100111101111",7:"111001010010010",8:"111101111101111",9:"111101111001111",".":"000000000000010"};
+function text(s,x,y,k){for(const p of[0,1])[...s].forEach((c,i)=>{for(let q=0;q<15;q++)if(F[c][q]==="1")for(let j=0;j<k*k;j++){const X=x+i*4*k+q%3*k+j%k,Y=y+floor(q/3)*k+floor(j/k);if(p)plot(X,Y);else for(let o=0;o<9;o++)plot(X+o%3-1,Y+floor(o/3)-1,0)}})}
+function fish(x,y,ang,t,{al=1,su=1,sv=1,sc=1.15,wig=1,col=1}={}){const c=cos(ang),s=sin(ang),w=sin(t*14)*.9*wig;for(let Y=floor(y-24);Y<=y+24;Y++)for(let X=floor(x-24);X<=x+24;X++){const px=(X+.5-x)/sc,py=(Y+.5-y)/sc,u=(px*c+py*s)/su,v=(-px*s+py*c)/sv,tv=v-w*(-u-2.5)*.35;
+ const body=(u/3.4)**2+(v/1.7)**2<1,tail=u<-2.6&&u>-5.6&&Math.abs(tv)<(-u-2.4)*.75,eye=Math.abs(u-1.6)<.5&&Math.abs(Math.abs(v)-.9)<.5;if(((body&&!eye)||tail)&&al>bayer(X,Y))plot(X,Y,col)}}
+function hunter(x,y,ang,t,{al=1,sc=1.5,solid=0,jaw=0,put=plot}={}){const c=cos(ang),s=sin(ang),w=sin(t*11)*.9;for(let Y=floor(y-13);Y<=y+13;Y++)for(let X=floor(x-13);X<=x+13;X++){const px=(X+.5-x)/sc,py=(Y+.5-y)/sc,u=px*c+py*s,v=-px*s+py*c,r=(u/3.6)**2+(v/1.9)**2,tv=v-w*(-u-2.7)*.35;
+ const tail=u<-2.9&&u>-6&&Math.abs(tv)<(-u-2.6)*.8,eye=Math.abs(u-1.5)<.45&&Math.abs(Math.abs(v)-.9)<.45,mouth=jaw&&u>1.8&&Math.abs(v)<(u-1.8)*.9;if(!mouth&&((r<1&&(solid||r>.5||eye||.22>bayer(X,Y)))||tail)&&al>bayer(X,Y))put(X,Y)}}
+function splash(x,y,a,big,seed){const L=big?1.2:.8;[0,.18].forEach((g,r)=>{const u=(a-g)/(L-g);if(u>0&&u<1)ring(x,y,1+(big?22:13)*ease(u),1.35*(1-u)**1.4,.1+.55*u,seed+r)});if(a<.35)for(let i=0;i<6;i++){const q=i*TAU/6+hash(seed)*TAU,r=(big?9:5.5)*ease(a/.35);plot(x+cos(q)*r,y+sin(q)*r)}}
+/** warning for 1 s, lands at t0, then the splash */
+function drop(x,y,t0,t,big,seed){const u=t-t0+1,R=big?7:4.5;if(u>0&&u<1){disc(x,y,R,.08+.8*u*u);ring(x,y,R+(big?14:10)*(1-u),.3+.9*u,.25,seed)}else if(u>=1)splash(x,y,u-1,big,seed)}
+function crown(x,y,d,seed){for(let i=0;i<13;i++){const h=hash(seed+i*17),T=.45+.3*h,a=i/13*TAU+h*.3,u=min(1,d/T),r=(17+15*h)*u,X=x+cos(a)*r,Y=y+sin(a)*r;if(u<1){const z=4*u*(1-u)*(9+7*h),s=z>8?3:z>3?2:1;for(let q=0;q<s*s;q++)plot(X+q%s-1,Y-z+floor(q/s))}else{const q=(d-T)/.42;if(q<1)ring(X,Y,1+5*ease(q),1.2*(1-q),.1,i)}}}
+function line(x0,y0,x1,y1,al=2){const n=max(1,Math.ceil(max(Math.abs(x1-x0),Math.abs(y1-y0))));for(let i=0;i<=n;i++)dith(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,al)}
+// ---- the game's grey waves, one small pond per square ----
+const D=1/30;let P; // P: the pond being drawn {h, v, s: notes the scene keeps}
+const pond=()=>({h:new Float32Array(N),v:new Float32Array(N),s:{}});
+function press(x,y,r,k){for(let Y=max(0,floor(y-r*2.4));Y<=min(H-1,y+r*2.4);Y++)for(let X=max(0,floor(x-r*2.4));X<=min(W-1,x+r*2.4);X++){const q=((X-x)**2+(Y-y)**2)/(r*r);P.v[Y*W+X]-=k*(1-q)*exp(-q)}}
+function roll(){const{h,v}=P;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,a=h[i];v[i]=(v[i]+.32*((x?h[i-1]:a)+(x<W-1?h[i+1]:a)+(y?h[i-W]:a)+(y<H-1?h[i+W]:a)-4*a))*.985}for(let i=0;i<N;i++)h[i]=(h[i]+v[i])*.998}
+const now=(t,t0)=>t>=t0&&t-D<t0; // true in the one frame when t0 passes
+const grey=f=>{const o=on;on=mid;f();on=o};
+/** a drop as the game has it today */
+function rain(x,y,t0,t,big,seed,k=1){drop(x,y,t0,t,big,seed);if(now(t,t0))press(x,y,big?5:3.2,(big?3:2.2)*k);const d=t-t0;if(big&&d>0&&d<1.2)crown(x,y,d,seed)}
+/** a swimmer on a path, pressing on the water by its speed */
+function swim(f,t,o={},who=fish){const[x,y]=f(t),[a,b]=f(t-.03),v=hypot(x-a,y-b)/.03,g=v>2?atan2(y-b,x-a):P.s[who.name]??0;P.s[who.name]=g;press(x,y,3.4,.6*min(1,v/95));who(x,y,g,t,o);return[x,y,g,v]}
+const star=(x,y)=>{for(const[a,b]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])plot(x+a,y+b)};
+let caps=0,wash=null; // extras for the wave painter: white crests, and a shape for the grain
+// ---- things only some scenes need ----
+/** pixels of a body flying apart, d seconds after the hit */
+const burst=(cx,cy,d)=>(X,Y)=>{if(d<.1)return plot(X,Y);const h=hash(X*97+Y*13),h2=hash(X*31+Y*71),q=d-.1,L=.6+.5*h;if(q>L)return;const a=atan2(Y-cy,X-cx)+h-.5,s=(8+22*h2)*(1-exp(-q*4));dith(X+cos(a)*s,Y+sin(a)*s-14*q*q*h,1.6-1.5*q/L)};
+/** the giant from below: x,y is the corner of its mouth, gape how far each jaw swings open */
+function giant(x,y,gape,t){for(let Y=0;Y<H;Y++)for(let X=0;X<W;X++){const u=X-x,v=abs(Y-y),w=Y-y-3*sin(t*5+u*.08)*clamp((-u-20)/30,0,1);
+ const a=atan2(v,u)-(u>-4?gape:0),r=hypot(u,v),ju=r*cos(a),jv=r*sin(a),jaw=u>-4&&jv>0&&jv<15*(1-(max(0,ju)/31)**2)&&ju<30,tooth=ju>5&&ju<29&&jv<=0&&jv>-5*(1-abs(((ju-5)%6)-3)/2.4)&&gape>.12;
+ const back=u<=0&&abs(w)<17*(1-(max(0,-u-12)/60)**2),fin=u<-14&&u>-34&&abs(w)<17+(-u-14)*.5&&abs(w)>12,eye=u<=1&&hypot(u+3,v-10)<2.4;
+ if(eye)continue;if(tooth||jaw&&(jv<1.6||jv>13.4*(1-(max(0,ju)/31)**2)))plot(X,Y);else if((jaw||back||fin)&&.42>bayer(X,Y))plot(X,Y)}}
+/** the hunter's bite: two jaws swung open around x,y, a gap of g pixels between the teeth rows */
+function jaws(x,y,g){for(const v of[-1,1])for(let i=0;i<=15;i+=.5){const m=g/2*sin(i/15*PI*.62)+1.5,arc=5.5*sin((i+1.5)/17*PI)**.7;plot(x+i,y+v*(m+arc));plot(x+i,y+v*(m+arc-1));if(i>14||i<1)for(let k=0;k<arc;k++)plot(x+i,y+v*(m+k));
+ const T=3.6*(1-abs((i+(v>0?2.5:0))%5-2.5)/2.5);if(i>1)for(let k=-T;k<=1;k++)plot(x+i,y+v*(m+k))}}
+const almond=(x,y,o,px,py)=>{for(let Y=-5;Y<=5;Y++)for(let X=-9;X<=9;X++)if(abs(Y)<=4.5*o*(1-(X/9.5)**2)&&hypot(X-px,Y-py)>2.6)plot(x+X,y+Y)};
+/** how high a wave born at x,y,t0 lifts the point X,Y */
+const swell=(X,Y,x,y,t0,t)=>{const q=t-t0,d=hypot(X-x,Y-y);return q<0?0:exp(-(((d+6-34*q)/9)**2))*exp(-q*.35)};
+/** r: body size, su: stretch along its spin */
+function puffer(x,y,ang,r,t,su=1){const c=cos(ang),s=sin(ang),q=r*max(su,1/su)+3;for(let Y=floor(y-q);Y<=y+q;Y++)for(let X=floor(x-q);X<=x+q;X++){const a=X+.5-x,b=Y+.5-y,d=hypot((a*c+b*s)/su,(b*c-a*s)*su);if(d<r&&(d>r-1.2||.2>bayer(X,Y)))plot(X,Y)}
+ if(r>6)for(let i=0;i<12;i++){const a=i*TAU/12+ang;for(let k=0;k<=2.5;k+=.5)plot(x+cos(a)*(r+k),y+sin(a)*(r+k))}for(const v of[-1,1]){plot(x+c*r*.45-s*v*r*.35,y+s*r*.45+c*v*r*.35);for(let k=0;k<3;k++)plot(x-c*(r+k)-s*v*k*.7,y-s*(r+k)+c*v*k*.7)}}
+// ---- the scenes: f(time in the loop, juiced) ----
+const S=[
+["Opus","Ride the wave","When a big wave passes under you, it lifts the fish towards you and sets it down again. Its shadow stays below on the water.",3.4,2.02,(t,j)=>{
+ const f=t=>[14+10*t,62-5*sin(t*1.6)],h=t=>[80-3*t,38+4*t];rain(38,20,1,t,1,5,1.5);
+ for(const[p,who,b,o]of[[f,fish,1.15,{}],[h,hunter,1.5,{}]]){const[x,y]=p(t),k=j?swell(x,y,38,20,1,t):0;if(k>.08){const g=atan2(y-p(t-.03)[1],x-p(t-.03)[0]);grey(()=>who(x+4*k,y+12*k,g,t,{sc:b*(1+.2*k),solid:1}))}swim(p,t,{...o,sc:b*(1+1.1*k)},who)}}],
+["Opus","The deep eats the dead","An enemy you got killed does not just break up. Its body sinks, and something huge comes from below and takes it.",4.2,2.38,(t,j)=>{
+ const T=1,E=2.5,d=t-T,x=52,y=44;rain(x,y,T,t,1,5);swim(t=>[14+8*t,78-3*sin(t*2)],t);
+ if(d<0)return hunter(x+3*sin(t),y,2.6,t);
+ if(j){const u=clamp(d/(E-T),0,1),q=t-E;if(t<E)grey(()=>hunter(x,y,2.6+u*2.4,0,{sc:1.7-.5*u,solid:1}));
+  const gx=q<0?x-13-75*(1-ease((t-1.3)/1.15)):x-13+5*q-60*q*q;if(t>1.3)grey(()=>giant(gx,y,q<0?.85*clamp((t-1.55)/.45,0,1):.85*max(0,1-q/.1),t));
+  if(now(t,E))press(x,y,9,2.6);if(q>.05&&q<1)for(let i=0;i<8;i++){const e=q-.05-i*.06;if(e>0&&e<.45)ring(x-10+20*hash(i),y-8+16*hash(i+9),1+7*e,1.5-2.6*e,0,1)}}
+ if(d<1.2)hunter(x,y,2.6,0,{put:burst(x,y,d)})}],
+["Opus","The rain falls up","Play again, and your death runs backwards: the waves close, the splash gathers, the drop that got you shoots back up. Then you fall in.",4,1.78,(t,j)=>{
+ const T=.7,R=1.6,Q=2.9,x=44,y=46;
+ const life=q=>{rainless(x,y,T,q);if(q<T+.9)fish(x,y,-.6+max(0,q-T)*3,q,{al:1-clamp((q-T)/.9,0,1),sc:1.15*(1-.5*clamp((q-T)/.9,0,1))})};
+ if(t<R){life(t);if(now(t,T))press(x,y,5,3.4);(P.s.r??=[]).push(P.h.slice());return}
+ const q=R-(t-R)*1.7,u=t-R-(R-T)/1.7;
+ if(j&&t<Q-.3){const k=floor(q/D);if(q>0&&P.s.r[k]){P.h.set(P.s.r[k]);P.v.fill(0)}else{P.h.fill(0);P.v.fill(0)}
+  if(q>T)life(q);else for(const[a,b,e]of[[x,y,0],[16,22,.1],[72,30,.16],[24,70,.2],[68,72,.27]]){const c=(u-e)/.3;if(c>0&&c<1){const Y=b-(b+26)*c*c;for(let i=0;i<(e?1:3);i++)line(a+i,Y,a+i,Y+(e?12:24),i==1||e?2:.7);disc(a+1,Y,e?1.6:3.4,2);if(c<.5)ring(a,b,9*(1-c*2),1.4,.1,3)}}
+ }else if(!j&&t<R+.06){P.h.fill(0);P.v.fill(0)}
+ const c=(t-Q+.22)/.22;if(c>0&&c<1){const Y=(y+14)*c-14;for(let i=0;i<3;i++)line(x-1+i,Y,x-1+i,Y-24,i==1?2:.6);disc(x,Y,3,2)}
+ if(now(t,Q))press(x,y,5,3);if(t>=Q){const d=t-Q;splash(x,y,d,1,7);const k=.5*exp(-d*6)*cos(d*20);fish(x+8*max(0,d-.3),y,0,t,{su:1+k,sv:1-k})}}],
+["Astra","The jaws snap shut","The hunter misses. At the end of its lunge a huge toothed mouth opens and bites down on empty water, just behind your tail.",3.4,1.02,(t,j)=>{
+ const T=.6,E=1.08,x=6+100*clamp(t-T,0,E-T),y=36,q=t-E,X=x+(q>0?9*(1-exp(-q*6)):0);
+ swim(t=>t<.75?[60+3*t,38]:[62+26*(1-exp(-(t-.75)*2.2)),38+34*(1-exp(-(t-.75)*2.6))],t);if(q<0)press(X,y,3.8,t>T?.6:.05);
+ const o=j&&q>-.18&&q<.4;if(o){const g=q<0?15*ease((q+.18)/.18):q<.05?15*(1-q/.05):0;hunter(X-5,y,0,t);for(let Y=-9;Y<10;Y++)for(let k=-3;k<10;k++)plot(X+k,y+Y,0);jaws(X-3,y,g);if(q>.03)for(const v of[-1,1])for(let i=0;i<3;i++){const d=2+q*30;if(q<.22)line(X+13+d*.7,y+v*i*(2+d*.5),X+16+d,y+v*i*(3+d*.7),1.4-q*4)}if(now(q,.04))press(X+9,y,5,2.4);return}
+ const r=q-(j?.4:0);if(r<0)hunter(X,y,0,t,{jaw:t>.35});else{const g=r<.55?TAU*1.5*(1-(1-r/.55)**2):PI*3+.12*sin(r*9);hunter(X,y,g,t*.4);if(r>.3&&r<1.5)for(let i=0;i<3;i++){const a=t*5+i*TAU/3;star(X+cos(a)*12,y-3+sin(a)*6)}}}],
+["Astra","The pond blinks","In a quiet moment, two enormous eyes open under the pond, follow your fish, blink, and close. Something down there is watching.",4,1.9,(t,j)=>{
+ const f=t=>[44+30*sin(t*1.6-1),60+17*cos(t*2.1)],[x,y]=f(t),T=.5,u=t-T,o=ease(u/.4)*(1-ease((u-2.6)/.5))*(1-exp(-(((u-2.05)/.07)**2)));
+ if(j&&u>0&&o>.03)grey(()=>{for(const X of[29,59]){const a=atan2(y-34,x-X),d=min(1,hypot(x-X,y-34)/20);almond(X,34,o,5*cos(a)*d,1.6*sin(a)*d)}});swim(f,t)}],
+["Astra","The last breath","As the fish sinks, one big bubble leaves its mouth. Inside it a tiny fish swims up, until the bubble bursts and it is gone.",3.8,1.6,(t,j)=>{
+ const T=.6,x=44,y=60,d=t-T,k=clamp(d/1,0,1);if(d<0)swim(t=>[x-22*(T-t),y],t);else if(k<1)fish(x,y+4*k,k*2.5,t*.4,{al:1-k,sc:1.15*(1-.45*k)});if(now(t,T))press(x,y,4,2);if(d>0&&d<.8)splash(x,y,d,0,5);
+ if(!j)return;const q=d-.15,L=1.85;if(q<0)return;const r=2+6*ease(q/.35),u=clamp((q-.35)/1.5,0,1),X=x+3*sin(u*TAU*1.2),Y=y-6-32*u;
+ if(q<L){for(let Y2=-7;Y2<8;Y2++)for(let X2=-7;X2<8;X2++)if(hypot(X2,Y2)<r-.5)plot(X+X2,Y+Y2,0);ring(X,Y,r,2,0,1);if(r>7){plot(X-4,Y-4);plot(X-3,Y-5);plot(X-5,Y-3)}if(q>.2){const w=sin(t*21)>0?1:-1;['.##.','####','####','####','.##.','####','#..#'].forEach((l,i)=>[...l].forEach((c,k)=>c==='#'&&plot(X+k-2+(i>4?w:0),Y+i-3)))}}
+ else if(q<L+.3){const e=(q-L)/.3;for(let i=0;i<4;i++)for(let a=-.45;a<.45;a+=.08){const b=i*PI/2+PI/4;dith(X+cos(b)*7*e+cos(a+b)*8,Y+sin(b)*7*e+sin(a+b)*8,1.6-1.4*e)}}
+ if(now(q,L))press(X,Y,3.4,2)}],
+["Neon","The plume","A drop that kills an enemy shoots a white column of water straight up. One bright bead hangs at the top, then falls back in.",3.4,1.27,(t,j)=>{
+ const T=1,x=46,y=54,d=t-T;rain(x,y,T,t,0,5);swim(t=>[12+9*t,76-4*sin(t*2)],t);if(d<0)return hunter(x+2*sin(t),y,.4,t);if(d<1.2)hunter(x,y,.4,0,{put:burst(x,y,d)});if(!j)return;
+ if(d<.1)ring(x,y,7-50*d,2,0,1);const h=d<.36?30*ease((d-.08)/.26):30*(1-((d-.36)/.24)**2);if(d>.08&&d<.6)for(let k=0;k<h;k++){const u=k/30,w=d>.3&&abs(u-.72)<.1?0:u<.2?2.5:u<.55?1.5:.5;for(let i=-w;i<=w;i++)dith(x+i,y-k,d<.36||u<.4?2:2-(d-.36)*7)}
+ const z=d<.42?30+5*sin(clamp((d-.28)/.14,0,1)*PI/2):35*(1-((d-.42)/.4)**2);if(d>.28&&d<.82)for(let Y=-2;Y<3;Y++)for(let X=-2;X<3;X++)if(abs(X)+abs(Y)<3)plot(x+X,y-z+Y);
+ if(now(d,.82))press(x,y,4,2.8);for(const[g,R]of[[.82,16],[.94,10]]){const u=(d-g)/.5;if(u>0&&u<1)ring(x,y,2+R*ease(u),1.7*(1-u),0,1)}}],
+["Neon","Ring snip","Dart across a fresh splash ring and you cut it. The ring snaps open where you cross, the loose ends curl, and two beads fly ahead of you.",3,.99,(t,j)=>{
+ const f=t=>[-6+38*t,46+3*sin(t*3)],[a,b]=f(t);for(const[x,y,T]of[[35,37,.7],[68,55,1.55]]){const d=t-T,u=d/.8,R=1+13*ease(u);if(j&&u>0&&u<1&&R>5&&!P.s[x]&&abs(hypot(a-x,b-y)-R)<2.5)P.s[x]=[t,atan2(b-y,a-x),R];
+  if(!P.s[x]){rain(x,y,T,t,0,5);continue}const[C,A,Q]=P.s[x],q=t-C,g=.15+.5*ease(q/.18);
+  if(u<1)for(let i=0;i<TAU;i+=.3/R){const o=abs(atan2(sin(i-A),cos(i-A)));if(o>g)dith(x+R*cos(i),y+R*sin(i),1.9*(1-u)**.7)}
+  for(const v of[-1,1]){const h=A+v*g,X=x+R*cos(h),Y=y+R*sin(h),L=5.5*(1-q/.35);for(let i=0;i<L;i+=.5){const n=h+v*(.2+i*.22);plot(X+i*cos(n),Y+i*sin(n))}
+   if(q<.4){const k=6+17*ease(q/.4),n=q<.3?2:1;for(let i=0;i<n*n;i++)plot(x+Q*cos(A)+k+i%n,y+Q*sin(A)+v*(4+9*q)+floor(i/n))}}}
+ swim(f,t)}],
+["Neon","The let-go","When the puffer deflates, it spins like a let-go balloon and blows out a spiral of bubbles. You see at once that it is small and safe again.",3.6,1.42,(t,j)=>{
+ const A=.5,B=1.2,d=t-B,x=42,y=40,u=clamp(d/.45,0,1);swim(t=>[80-12*t,72+4*sin(t*2)],t);
+ const r=t<A?3:t<B?3+6*ease((t-A)/.15):j?9-6*u:9-6*ease(d/.5),g=.6+(j?3*PI*ease(u):0),X=x+(j&&d>0?5*sin(u*PI)*cos(g):0),Y=y+(j&&d>0?5*sin(u*PI)*sin(g):0);
+ puffer(X,Y,g,r,t,j&&d>0?1+.28*sin(d*36)*(1-u):1);if(now(t,A))press(x,y,8,1.6);if(j&&d>0&&d<.4)press(X,Y,4,.6);
+ if(j)for(let i=0;i<5;i++){const b=i*.07,e=d-b;if(e<0||e>.75)continue;const a=.6+3*PI*ease(b/.45)+PI,R=9-6*b/.45+14*ease(e/.6),cx=x+cos(a)*R,cy=y+sin(a)*R;if(e<.63)ring(cx,cy,3-i*.25+1.5*e,2,0,1);else for(const[p,q]of[[2,0],[-2,0],[0,2],[0,-2]]){plot(cx+p,cy+q);plot(cx+p*1.6,cy+q*1.6)}}}]];
+const rainless=(x,y,t0,t)=>{drop(x,y,t0,t,1,5);const d=t-t0;if(d>0&&d<1.2)crown(x,y,d,5)};
+// ---- the page ----
+Object.assign(F,{B:"110101110101110",E:"111100110100111",S:"011100010001110",T:"111010010010010"});
+const m=document.querySelector("main");m.innerHTML=S.map(([w,n,d],i)=>`<article><div class="p"><figure><canvas width="264" height="264" role="img" aria-label="${n}: the game now"></canvas><figcaption>Now</figcaption></figure><figure><canvas width="264" height="264" role="img" aria-label="${n}: juiced"></canvas><figcaption>Juiced</figcaption></figure></div><h2>${i+1}. ${n} <small>${w}</small></h2><p>${d}</p></article>`).join("");
+const cs=[...m.querySelectorAll("canvas")],cx=cs.map(c=>c.getContext("2d")),im=cx[0].createImageData(264,264),px=new Uint32Array(im.data.buffer),seen=new Set(cs.keys()),ponds=cs.map(pond),at=cs.map(()=>0);
+function step(i){const[,,,L,,f]=S[i>>1];at[i]+=D;if(at[i]>=L){at[i]=0;ponds[i]=pond()}P=ponds[i];on.fill(0);mid.fill(0);caps=0;wash=null;f(at[i],i&1);roll();roll()}
+function paint(i){const{h}=P,lv=h.reduce((a,b)=>a+b)/N;for(let k=0;k<px.length;k++){const q=floor(floor(k/264)/3)*W+floor(k%264/3);px[k]=on[q]?0xffffffff:mid[q]?0xff6a6a6a:0xff000000}
+ for(let y=0;y<132;y++)for(let x=0;x<132;x++){const X=floor(x/1.5),Y=floor(y/1.5),a=h[Y*W+X]-lv,B=bayer(x,y),w=wash?wash(x/1.5,y/1.5,a):0,cap=caps&&a>.42&&(a-.42)*2.4>B;if(!cap&&w<=B&&min(.5,(a-.04)*2.2)<=B)continue;let ok=1;for(let q=0;q<9;q++){const u=X+q%3-1,v=Y+floor(q/3)-1;if(u>=0&&v>=0&&u<W&&v<H&&(on[v*W+u]||mid[v*W+u]))ok=0}if(ok)for(const o of[0,1,264,265])px[(y*264+x)*2+o]=cap||w>B?0xffffffff:0xff444444}
+ cx[i].putImageData(im,0,0)}
+self.key=()=>{for(const i of cs.keys()){at[i]=0;ponds[i]=pond();while(at[i]<S[i>>1][4])step(i);paint(i)}};
+const io=new IntersectionObserver(es=>es.forEach(e=>{const i=cs.indexOf(e.target);e.isIntersecting?seen.add(i):seen.delete(i)}));
+let sp=1,due=0,last=0;
+function speed(v){sp=v;document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.s===v))}
+document.querySelector("nav").onclick=e=>{const b=e.target.closest("button");if(b)speed(+b.dataset.s)};
+key();cs.forEach(c=>io.observe(c));speed(matchMedia("(prefers-reduced-motion:reduce)").matches?0:1);
+requestAnimationFrame(function loop(n){if(sp){due+=min(.05,(n-last)/1000)*sp;if(due>=D){due-=D;for(const i of seen){step(i);paint(i)}}}last=n;requestAnimationFrame(loop)});
+}</script></body></html>
