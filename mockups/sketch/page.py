@@ -14,9 +14,9 @@ I=[
 (20,"Hunter's jaws","F",0,"One set of teeth for all of them.","Each hunter has its own teeth. The lower jaw is loose and springs back after the snap.","Opus, Astra"),
 (21,"Dizzy hunter","F",0,"One full turn, three equal stars on one path.","It spins either way and sways. Two to four stars bunch up, spread, and fall off one by one.","Opus, Astra"),
 (22,"Puffer","F",1,"Twelve equal spikes. It always lets go with the same spin and five bubbles.","Its skin wobbles. Spikes stand up in a wave from your side. It lets go like a balloon, never the same way.","Opus, Astra"),
-(23,"School","F",0,"Six equal fish, all wagging at one speed.","A kick runs from the first fish to the last. Some are bigger. Tails swing out in turns.","Astra"),
+(23,"School","F",0,"Six equal fish, all wagging at one speed.","A kick runs from the first fish to the last. Some are longer. Tails swing out in turns.","Astra"),
 (24,"Eel's light","F",0,"The body is already live. The light runs down it at one speed.","The light hurries and lingers, now and then there are two, and it pools outside each bend. A frill ripples along the body.","Opus, Astra"),
-(25,"Rising from the deep","F",1,"It grows on the spot. Seven bubbles in fixed places.","It winds up on its own curve, rolling, with bubbles off its shoulder. It still surfaces at the same place and moment.","Opus, Astra"),
+(25,"Rising from the deep","F",1,"It grows on the spot. Seven bubbles in fixed places.","It winds up on a small curve of its own, rolling, with bubbles off its shoulder. It still surfaces at the same place and moment.","Opus, Astra"),
 (26,"An enemy breaks apart","S",1,"A cloud of tiny dots.","It cracks into three to six pieces. They tumble away from the drop that hit it and wear down.","Opus, Astra"),
 (27,"Plume after a kill","F",0,"The same straight column and one bead.","The column leans, sways, necks and snaps. One to three small beads break off first.","Opus, Astra"),
 (28,"Ring you swim through","F",0,"Two equal curls, two beads.","The torn ends snap back like thread. A grazing cut drags one end into a long hook.","Opus, Astra"),
@@ -29,13 +29,15 @@ I=[
 (35,"Last bubble","F",0,"One path up, one pop into four.","It keeps your last direction, wobbles as it climbs, and bursts into three to six pieces. The tiny fish kicks.","Opus, Astra"),
 (36,"Skeleton","F",0,"Stiff. It rocks a little.","A loose chain. The tail follows the current and each wave. One rib is broken off, and now and then the jaw moves.","Opus, Astra"),
 (37,"Near miss echoes","F",0,"Copies in a straight line behind you.","Copies where you really were, bent as you were bent. Astra would leave this one alone.","Opus"),
-(38,"Light on the water","F",0,"110 single dots that slide right.","Short strokes that lie along a slow current. They make way for the fish and for ripples.","Opus, Astra"),
+(38,"Light on the water","F",0,"110 single dots that slide right.","Short broken strokes that lie along a slow current. They make way for the fish and for ripples.","Opus, Astra"),
 (39,"Title: the figure","F",1,"The same 12 second turn, for ever.","It lingers and catches up, looks around, nods, breathes and blinks. It never repeats.","Opus"),
 (40,"Title: rain and stars","F",0,"The same 12 seconds of rain, for ever.","New rain for hours, gusts of wind, stars that flicker, uneven rings.","Opus, Astra"),
 ]
 L=[("Drop warning","The dark spot, the closing ring and the streak are your countdown. They must look the same every time."),
 ("Hunter's strike line","It shows where it will bite. Same reason."),
 ("Heartbeat ring","Already live: it beats faster the closer an enemy gets."),
+("Ghost of your best run, shadows, sinking bodies","No rules of their own. They swim like the new fish, so they follow 15."),
+("Your fish's wobble","Already live: a spring that stretches with speed."),
 ("Waves","Already live: real waves that bounce off the edge."),
 ("Your time at the end","Already live: it rides the waves."),
 ("The 17 eaters and their bubbles","Already procedural."),
@@ -71,7 +73,7 @@ section{padding-bottom:56px}ul{list-style:none;margin:0;padding:0;border-top:1px
 section h2{margin-bottom:12px}@media(max-width:600px){li{grid-template-columns:1fr}}
 #bar{position:fixed;inset:auto 0 0;background:#000;border-top:1px solid #333;padding:10px 16px}#bar>div{max-width:1208px;margin:auto;display:flex;gap:12px;align-items:center;justify-content:space-between}#out{color:#ddd;overflow-wrap:anywhere;user-select:all}
 </style></head><body>
-<header><div><h1>Everything else, procedural</h1><p>Left is the real game today. Right is the same moment with new rules, on the real game too. Not live yet. Move over a pond to swim the fish. Tap to let a drop fall.</p></div>
+<header><div><h1>Everything else, procedural</h1><p>Left is the real game today. Right is the same moment with new rules, on the real game too. Not live yet. The new fish and splashes show up in every pond on the right. Move over a pond to swim the fish. Tap to let a drop fall.</p></div>
 <nav><button id="slow" aria-pressed="false">Slow</button><button id="all">Pick all</button></nav></header>
 <main>'''+art+'''</main>
 <section><h2>Better left alone</h2><ul>'''+left+'''</ul></section>

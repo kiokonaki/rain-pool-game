@@ -212,7 +212,7 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
             // they rise in a wave that starts on your side
             let late = 0.03 * (1.0 - std.f32.cos(a - to_fish))
             let up = if e.state == STATE_PUFF { ease_back((e.st - late) / 0.16) } else { 1.0 }
-            let long = (2.6 + 2.2 * up + 12.0 * pop * 0.5 * up) * (0.8 + 0.4 * pick(own, i + 20)) + 0.5 * std.f32.sin(t * 9.0 + i.to_f32() * 2.4)
+            let long = (1.2 + 1.3 * up + 6.0 * pop * up) * (0.85 + 0.3 * pick(own, i + 20)) + 0.3 * std.f32.sin(t * 9.0 + i.to_f32() * 2.4)
             let lean = -0.05 * e.swim.bend + 0.035 * std.f32.sin(t * 6.0 + i.to_f32() * 1.7)
             for k in 0..=(long * 2.0).to_i32() {
                 let s = k.to_f32() * 0.5
@@ -239,7 +239,7 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     }
 }
 
-/// The school: a kick runs from the first fish back to the last. Two of the six are bigger.
+/// The school: a kick runs from the first fish back to the last. Some are longer.
 pub fn draw_school(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, alpha: f32) needs { std.Unsafe } {
     let base = e.slot.to_u64() * SCHOOL_SIZE
     let hc = std.f32.cos(e.swim.was)
@@ -255,13 +255,12 @@ pub fn draw_school(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
         own.beat = own.beat * 1.15 + ahead * 0.3
         let one = Enemy { x: m.x, y: m.y, dead: m.dead, dead_t: m.dead_t, vx: m.vx, vy: m.vy, ..e }
         let fat = pick(enemy_seed(e), i.to_i32() + 60) > 0.62
-        let long: i32 = if fat { 9 } else { 6 }
+        let long: i32 = if fat { 7 } else { 5 }
         for k in 0..long {
             let u = -k.to_f32() * 0.6
             let side = curve(own, u * 1.35) * 0.55
             plot_enemy(p, gw, gh, one, m.x + c * u - s * side, m.y + s * u + c * side, alpha)
         }
-        if fat { plot_enemy(p, gw, gh, one, m.x - s, m.y + c, alpha) }
     }
 }
 
@@ -300,6 +299,15 @@ pub fn draw_eel(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: 
     for j in 0..2u64 { plot_enemy(p, gw, gh, e, e.x + std.f32.cos(e.ang + ea[j]) * 1.3, e.y + std.f32.sin(e.ang + ea[j]) * 1.3, alpha) }
 }
 
+/// True where a drop is about to land: nothing may lie under its warning.
+fn warned(w: World, x: f32, y: f32) -> bool {
+    for i in 0..MAX_DROPS {
+        let d = w.drops[i]
+        if d.active != 0 && std.f32.hypot(d.x - x, d.y - y) < 22.0 { return true }
+    }
+    false
+}
+
 /// The eel's light on the water, under the drops: it pools on the outside of each bend.
 pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for j in 0..MAX_ENEMIES {
@@ -314,9 +322,10 @@ pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs {
                 let sg = w.eel_segs[i]
                 let a = w.eel_segs[if i > 2 { i - 3 } else { 0 }]
                 let b = w.eel_segs[std.num.min(n - 1, i + 3)]
-                let ox = std.f32.clamp((sg.x * 2.0 - a.x - b.x) * 2.2, -7.0, 7.0)
-                let oy = std.f32.clamp((sg.y * 2.0 - a.y - b.y) * 2.2, -7.0, 7.0)
-                let pool = std.f32.min(1.0, std.f32.hypot(ox, oy) / 6.0)
+                if warned(w, sg.x, sg.y) { continue }
+                let ox = std.f32.clamp((sg.x * 2.0 - a.x - b.x) * 1.6, -4.0, 4.0)
+                let oy = std.f32.clamp((sg.y * 2.0 - a.y - b.y) * 1.6, -4.0, 4.0)
+                let pool = std.f32.min(1.0, std.f32.hypot(ox, oy) / 4.0)
                 disc_px(p, gw, gh, sg.x + ox, sg.y + oy, 5.8 + 3.8 * pool - d * 1.5 + wave(17, k, w.clock_t * 9.0), 0.36 + 0.14 * pool - d * 0.1)
             }
         }

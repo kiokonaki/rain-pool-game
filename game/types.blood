@@ -181,6 +181,7 @@ pub struct World {
     intro_t: f32
     clock_t: f32
     rng: u32
+    scene: u32 // sketches only: the page shows sketch 38 in its own pond
 
     muted: u32
     is_touch: u32
@@ -372,6 +373,7 @@ pub fn fresh() -> World {
         intro_t: 0.0,
         clock_t: 0.0,
         rng: 0x9e3779b9u32,
+        scene: 0,
         muted: 0,
         is_touch: 0,
         tilt_on: 1,

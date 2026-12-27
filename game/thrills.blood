@@ -143,9 +143,9 @@ pub fn draw_streak(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, d: Drop) needs { std
 /// It comes up on a curve, its own each time, and is always exactly where it bites once it is up.
 pub fn rise_path(e: Enemy, u: f32) -> (f32, f32) {
     let own = enemy_seed(e)
-    let far = std.f32.clamp(1.0 - u, 0.0, 1.0)
+    let far = std.f32.clamp(1.0 - u / 0.75, 0.0, 1.0) // for the last quarter it is already in place
     let a = pick(own, 13) * std.f32.TAU + (pick(own, 14) - 0.5) * 5.0 * u
-    (std.f32.cos(a) * 11.0 * far * std.f32.sqrt(far), std.f32.sin(a) * 11.0 * far * std.f32.sqrt(far))
+    (std.f32.cos(a) * 7.0 * far * std.f32.sqrt(far), std.f32.sin(a) * 7.0 * far * std.f32.sqrt(far))
 }
 
 /// Everything under the surface, in grey: the ghost of your best run, and enemies on their way up.
