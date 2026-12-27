@@ -8,7 +8,7 @@ import numpy as np
 from scipy.signal import lfilter
 
 SR = 48000
-ORDER = "drop big star sink dive hunter puffer eel school tell puff kill pop tick".split()
+ORDER = "drop big star sink dive hunter puffer eel school tell puff kill pop tick far".split()
 # the old Web Audio voices: (f0, amp, decay, delay); star was a two-partial tap
 OLD = dict(drop=[(950, .32, 28, 0)], big=[(510, .5, 16, 0)], hunter=[(230, .3, 14, 0)], puffer=[(230, .3, 14, 0)],
            sink=[(170, .6, 9, 0), (1150, .14, 30, .3), (1150, .14, 30, .55), (1150, .14, 30, .85)], eel=[(145, .35, 8, 0)],
@@ -16,7 +16,8 @@ OLD = dict(drop=[(950, .32, 28, 0)], big=[(510, .5, 16, 0)], hunter=[(230, .3, 1
            puff=[(310, .35, 18, 0)], kill=[(200, .4, 11, 0), (1250, .1, 30, .3)], pop=[(1350, .08, 35, 0)], tick=[(900, .15, 30, 0)])
 # dB against the old one. The tell is a warning and was close to silent; school and pop were too.
 # Low voices now have overtones that carry, so they come down a little.
-TRIM = dict(tell=6, school=4, pop=5, eel=-2, hunter=-1, puffer=-1)
+# The rain falls hundreds of times a run, so it sits lower, and far drops lie well behind near ones.
+TRIM = dict(drop=-5, far=-18, big=-4, tell=6, school=4, pop=5, eel=-2, hunter=-1, puffer=-1)
 
 def old(name):
     x = np.zeros(int(SR * 1.7))
@@ -45,7 +46,7 @@ def take(path):
 
 def takes(name): return [take(p) for p in sorted(Path('out').glob(f'{name}_*.wav'), key=lambda p: int(p.stem.split('_')[1]))]
 
-def target(name): return loud(old('big')) + 1 if name == 'dive' else loud(old(name)) + TRIM.get(name, 0)
+def target(name): return loud(old('big')) + 1 if name == 'dive' else loud(old('drop' if name == 'far' else name)) + TRIM.get(name, 0)
 
 if __name__ == '__main__':
     head = np.zeros(7200); head[1440:1488] = .9

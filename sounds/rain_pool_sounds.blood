@@ -57,6 +57,13 @@ priv fn glass(mut tr: audio.sfx.Track, at: f64, f: f64, ms: f64, bright: f64, g:
     tr.strike(ns(at), audio.sfx.ModalMaterial.Glass, f, ms, bright, 0.0, g)
 }
 
+/// One raindrop: a tap with two partials that do not agree, so it is glass and not a note. The pitch
+/// never slides: thirty sliding drops in a row sound like cartoon bubbles.
+priv fn bead(mut tr: audio.sfx.Track, f: f64, tau: f64, g: f64) {
+    bubble(mut tr, 0.0, f, 0.0, tau, g)
+    bubble(mut tr, 0.0, f * u(mut tr, 1.55, 1.68), 0.0, tau * 0.6, g * 0.2)
+}
+
 /// Two one-pole low-passes: takes the edge off, like hearing it from under the water.
 priv fn soften(mut tr: audio.sfx.Track, hz: f64) {
     let k = 1.0 - std.f64.exp(-TAU * hz / SR.to_f64())
@@ -76,19 +83,16 @@ priv fn length(name: str) -> f64 {
 
 priv fn play(mut tr: audio.sfx.Track, name: str) {
     if name == "drop" {
-        let f = u(mut tr, 640.0, 1240.0)
-        skin(mut tr, 0.0, u(mut tr, 2200.0, 3800.0), 2.5, 0.16)
-        let at = u(mut tr, 4.0, 11.0)
-        bubble(mut tr, at, f, u(mut tr, 0.22, 0.42), u(mut tr, 24.0, 38.0), 0.5)
-        if u(mut tr, 0.0, 1.0) > 0.4 { bubble(mut tr, at + u(mut tr, 45.0, 95.0), f * u(mut tr, 1.25, 1.7), 0.3, 13.0, 0.12) }
+        // a glass bead beside you; the short third partial is what a phone speaker plays
+        bead(mut tr, u(mut tr, 750.0, 1200.0), u(mut tr, 10.0, 20.0), 0.5)
+        bubble(mut tr, 0.0, u(mut tr, 2200.0, 3300.0), 0.0, 4.0, 0.13)
+    } else if name == "far" {
+        bead(mut tr, u(mut tr, 650.0, 1200.0), u(mut tr, 5.0, 13.0), 0.5)
+        soften(mut tr, 2600.0)
     } else if name == "big" {
-        skin(mut tr, 0.0, u(mut tr, 1100.0, 1700.0), 8.0, 0.30)
-        deep(mut tr, u(mut tr, 8.0, 15.0), u(mut tr, 300.0, 430.0), u(mut tr, 0.25, 0.4), u(mut tr, 46.0, 62.0), 0.5)
-        let at: f64 = 70.0
-        for _i in 0..3u64 {
-            at += u(mut tr, 15.0, 70.0)
-            bubble(mut tr, at, u(mut tr, 800.0, 1600.0), 0.3, u(mut tr, 10.0, 18.0), u(mut tr, 0.05, 0.12))
-        }
+        bead(mut tr, u(mut tr, 370.0, 560.0), u(mut tr, 22.0, 30.0), 0.5)
+        skin(mut tr, 0.0, 700.0, 5.0, 0.3)
+        soften(mut tr, 3500.0)
     } else if name == "star" {
         let f = u(mut tr, 1900.0, 2900.0)
         glass(mut tr, 0.0, f, u(mut tr, 240.0, 380.0), 0.1, 0.4)
@@ -179,7 +183,7 @@ priv fn play(mut tr: audio.sfx.Track, name: str) {
 priv fn render() -> u64 needs { std.sys.Fs } fails { bloodshot.Error } {
     let names: Vec<(str, u64)> = [
         ("drop", 12), ("big", 8), ("star", 8), ("sink", 4), ("dive", 3), ("hunter", 4), ("puffer", 4),
-        ("eel", 3), ("school", 4), ("tell", 5), ("puff", 4), ("kill", 5), ("pop", 6), ("tick", 5),
+        ("eel", 3), ("school", 4), ("tell", 5), ("puff", 4), ("kill", 5), ("pop", 6), ("tick", 5), ("far", 16),
     ]
     let seed: u64 = 1
     for (name, takes) in names {

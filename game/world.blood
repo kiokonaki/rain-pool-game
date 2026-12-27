@@ -114,7 +114,7 @@ pub fn spawn_drop(mut w: World) {
 
 pub fn splash_impact(mut w: World, x: f32, y: f32, big: u32, seed: u32, harmless: bool) -> bool {
     add_splash(mut w, x, y, big, seed)
-    drop_sound(mut w, big, x)
+    rain_sound(mut w, big, x, y)
     let before = count_alive_enemies(w)
     drop_hits_enemies(mut w, x, y, big)
     if count_alive_enemies(w) < before { add_plume(mut w, x, y) }
@@ -229,9 +229,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
         w.dead_t = w.dead_t + dt
     } else {
         tick_clock(mut w, real)
-        // the pond is 1.56 times what it was: the rest of the rain grew with it, so it falls as thick, and as much is aimed at you
-        let rate = 1.225 * std.f32.min(10.5, 1.75 + w.run_time * 0.11)
-        w.spawn_acc = w.spawn_acc + rate * dt
+        w.spawn_acc = w.spawn_acc + rain_rate(w) * dt
         while w.spawn_acc >= 1.0 {
             w.spawn_acc = w.spawn_acc - 1.0
             spawn_drop(mut w)

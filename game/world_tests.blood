@@ -202,3 +202,16 @@ test "a tap on the title dives with the plunge sound" {
     assert w.mode == MODE_ZOOM
     assert w.sfx[0].id == SFX_DIVE
 }
+
+test "a drop beside the fish is clear, a far one is a soft tap, softer in thick rain" {
+    let w = fresh()
+    start_run(mut w)
+    w.sfx_count = 0
+    rain_sound(mut w, 0, w.fish.x + 10.0, w.fish.y)
+    assert w.sfx_count == 1 && w.sfx[0].id == SFX_DROP && w.sfx[0].amp > 0.7
+    rain_sound(mut w, 0, w.fish.x + 90.0, w.fish.y)
+    assert w.sfx_count == 2 && w.sfx[1].id == SFX_FAR
+    w.run_time = 80.0
+    rain_sound(mut w, 0, w.fish.x + 90.0, w.fish.y)
+    assert w.sfx[2].amp < 0.65 * w.sfx[1].amp + 0.1
+}

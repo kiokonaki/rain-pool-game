@@ -165,6 +165,7 @@ pub const SFX_PUFF: u32 = 11
 pub const SFX_KILL: u32 = 12
 pub const SFX_POP: u32 = 13
 pub const SFX_TICK: u32 = 14
+pub const SFX_FAR: u32 = 15 // a small drop landing away from the fish
 
 @derive(Copy, Eq)
 pub struct BoardRow {
@@ -345,6 +346,21 @@ pub fn drop_sound(mut w: World, big: u32, x: f32) {
         push_sfx(mut w, SFX_DROP, amp, pan)
     }
 }
+
+/// Rain in the pond. A drop beside the fish is clear, one far off is a soft tap, and the thicker the
+/// rain, the softer the far ones: you hear what concerns you, and the rest stays behind it.
+pub fn rain_sound(mut w: World, big: u32, x: f32, y: f32) {
+    let pan = (x / W.to_f32() - 0.5) * 1.5
+    let near = std.f32.clamp((72.0 - std.f32.hypot(x - w.fish.x, y - w.fish.y)) / 50.0, 0.0, 1.0)
+    if big != 0 { push_sfx(mut w, SFX_BIG, 0.35 + 0.65 * near, pan); return }
+    let amp = rng_range(mut w, 0.8, 1.15)
+    if near > 0.0 { push_sfx(mut w, SFX_DROP, amp * near, pan) }
+    if near < 1.0 { push_sfx(mut w, SFX_FAR, amp * (1.0 - near) * std.f32.pow(std.f32.min(1.0, 2.5 / rain_rate(w)), 0.7), pan) }
+}
+
+/// Drops a second. The pond is 1.56 times what it was: the rest of the rain grew with it, so it falls
+/// as thick, and as much is aimed at you.
+pub fn rain_rate(w: World) -> f32 { 1.225 * std.f32.min(10.5, 1.75 + w.run_time * 0.11) }
 
 pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
 pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } }
