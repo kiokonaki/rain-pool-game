@@ -209,10 +209,10 @@ pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs {
 }
 
 /// Where you sank last time, and how long you had lasted.
-pub fn leave_bones(mut w: World) {
-    w.bones_ms = w.last_ms
-    w.bones_x = std.f32.clamp(w.fish.x, 16.0, W.to_f32() - 16.0)
-    w.bones_y = std.f32.clamp(w.fish.y, 30.0, H.to_f32() - 24.0)
+pub fn leave_bones(mut w: World, x: f32, y: f32, ms: u32) {
+    w.bones_ms = ms
+    w.bones_x = std.f32.clamp(x, 16.0, W.to_f32() - 16.0)
+    w.bones_y = std.f32.clamp(y, 30.0, H.to_f32() - 24.0)
 }
 
 pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {

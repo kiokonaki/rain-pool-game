@@ -102,3 +102,11 @@ test "the top 10 lands worst first and yours last" {
     for i in 0..100u32 { step(mut w, STILL); heard += w.sfx_count }
     assert heard == 10
 }
+
+test "remembered bones are kept inside the pond" {
+    let w = fresh()
+    leave_bones(mut w, 999.0, 0.0, 31500)
+    assert w.bones_x == 164.0 && w.bones_y == 30.0
+    start_run(mut w)
+    assert w.bones_ms == 31500
+}

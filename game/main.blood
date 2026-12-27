@@ -76,6 +76,9 @@ pub fn read_info(state_addr: u32, idx: u32) -> u32 {
             8 => w.load_board_id
             9 => std.f32.floor(w.fish.x).to_u32()
             10 => std.f32.floor(w.fish.y).to_u32()
+            11 => std.f32.floor(w.bones_x).to_u32()
+            12 => std.f32.floor(w.bones_y).to_u32()
+            13 => w.bones_ms
             _ => 0
         }
     }
@@ -148,6 +151,18 @@ pub fn set_board(state_addr: u32, idx: u32, packed: u32, ms: u32) {
                 ms: ms,
             }
         }
+        st.write(move w)
+    }
+}
+
+/// Puts back the skeleton the page remembered from the last visit.
+@export("set_bones")
+pub fn set_bones(state_addr: u32, x: u32, y: u32, ms: u32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { w = fresh() }
+        leave_bones(mut w, x.to_f32(), y.to_f32(), ms)
         st.write(move w)
     }
 }

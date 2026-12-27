@@ -20,6 +20,7 @@ Package {
             "set_tilt",
             "set_board",
             "send_key",
+            "set_bones",
         ]
     }
 }

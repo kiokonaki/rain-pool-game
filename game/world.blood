@@ -328,7 +328,7 @@ pub fn step(mut w: World, inp: Input) {
         if w.dead != 0 && w.dead_t > 1.8 {
             w.last_ms = std.f32.floor(w.run_time * 1000.0).to_u32()
             w.last_rank = 0
-            leave_bones(mut w)
+            leave_bones(mut w, w.fish.x, w.fish.y, w.last_ms)
             if qualifies(w, w.last_ms) && w.has_token != 0 {
                 w.init_slot = 0
                 go_mode(mut w, MODE_INITIALS)
