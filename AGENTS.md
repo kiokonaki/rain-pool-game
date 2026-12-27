@@ -14,7 +14,7 @@
 Rules for agents working here (CLAUDE.md is a symlink to this file).
 
 - The look is the rain-pool video's: 1-bit white on black, 135x180 grid (pond 180x240,
-  its surface dots at a third of that), dither instead of grey, no fonts beyond the 3x5 pixel font in `index.html`. Sounds are soft synthesised water
+  its surface dots two thirds of a pixel), dither instead of grey, no fonts beyond the 3x5 pixel font in `index.html`. Sounds are soft synthesised water
   plips and glassy taps, quiet, never music and never whooshes.
 - Keep it one static `public/index.html` with no build step and no runtime dependencies.
 - The score is survival time in ms; the Worker trusts nothing else. Any new scoring must keep a

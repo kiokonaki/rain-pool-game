@@ -31,7 +31,7 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
   - `game/intro.blood`: the rain-pool intro loop (ray-marched figure, rain, ripples, stars, zoom).
   - `game/paint.blood` & `game/draw.blood`: 1-bit pixel primitives, Bayer dithering, 3x5 font, all screens.
   - `game/juice.blood`: game feel (near-miss slow motion, hit freeze and iris, jelly fish, crowns, bursts, lightning, big tens). It never moves a hitbox or the score clock.
-  - `game/water.blood`: blows the grid up to 540x720 and draws the pond surface in dots a third of a game pixel.
+  - `game/water.blood`: blows the grid up to 540x720 and draws the pond surface in dots two thirds of a game pixel.
   - `game/main.blood`: wasm32 FFI exports (`tick`, `width`, `height`, `state_bytes`, input/board/sfx bridges).
   - `game/world_tests.blood`: unit tests (`blood test`).
 - `public/index.html`: thin browser shell loading `public/game.wasm` onto a pixelated canvas,

@@ -1,7 +1,7 @@
 namespace game
 
 // The screen is always 540x720: 4x the intro grid, 3x the pond. The pond's surface is drawn
-// here, in dots a third the size of a game pixel, so it stays under everything you must read.
+// here, in dots two thirds the size of a game pixel, so it stays under everything you must read.
 pub const BIG_W: u32 = 540
 pub const BIG_H: u32 = 720
 
@@ -22,18 +22,23 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>) needs
     if w.mode == MODE_PLAY && (w.freeze_t > 0.0 || glowing(w)) { return }
     let light: f32 = if w.mode == MODE_PLAY && w.dead != 0 { iris_radius(w) - 2.0 } else { 999.0 }
     let fade: f32 = if w.mode == MODE_PLAY { w.mode_t / FADE_IN } else { 1.0 }
-    for row in -1..50i32 {
-        for col in -2..92i32 {
+    for row in -1..32i32 {
+        for col in -2..48i32 {
             if hash_u32(col * 91 + row * 577) < 0.2 { continue }
-            let x = col.to_f32() * 2.0 + (row & 1).to_f32()
-            let y = row.to_f32() * 5.0 + 1.6 * std.f32.sin(x * 0.07 + w.clock_t * 1.3 + row.to_f32() * 1.7)
+            let x = col.to_f32() * 4.0 + (row & 1).to_f32() * 2.0
+            let y = row.to_f32() * 8.0 + 1.6 * std.f32.sin(x * 0.07 + w.clock_t * 1.3 + row.to_f32() * 1.7)
             let at = ripple_push(w, x, y)
             let bx = std.f32.floor(at.x * 3.0).to_i32()
             let by = std.f32.floor(at.y * 3.0).to_i32()
-            if bx < 0 || by < 0 || bx >= BIG_W.to_i32() || by >= BIG_H.to_i32() { continue }
+            if bx < 0 || by < 0 || bx + 1 >= BIG_W.to_i32() || by + 1 >= BIG_H.to_i32() { continue }
             if fade < bayer(col, row) { continue }
             if light < 900.0 && std.f32.hypot(at.x - w.fish.x, at.y - w.fish.y) > light { continue }
-            if calm_spot(p, bx / 3, by / 3) { big.write_at(by.to_u64() * BIG_W.to_u64() + bx.to_u64(), 0xffffffffu32) }
+            if !calm_spot(p, bx / 3, by / 3) { continue }
+            let o = by.to_u64() * BIG_W.to_u64() + bx.to_u64()
+            big.write_at(o, 0xffffffffu32)
+            big.write_at(o + 1, 0xffffffffu32)
+            big.write_at(o + BIG_W.to_u64(), 0xffffffffu32)
+            big.write_at(o + BIG_W.to_u64() + 1, 0xffffffffu32)
         }
     }
 }
