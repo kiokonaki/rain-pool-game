@@ -5,9 +5,8 @@ namespace game
 // moves smoothly, from one strong pose to the next.
 
 const STIR: f32 = 0.45 // the plume goes first
-const BITE: f32 = 1.2
 pub const EAT_BITE: f32 = 1.65
-const EAT_END: f32 = 3.2
+const EAT_END: f32 = 3.4
 const JERKS: f32 = 14.0
 const EYES_FIRST: f32 = 6.5 // then every 30 s, clear of the big tens and the lightning
 const EYES_DUR: f32 = 3.2
@@ -52,64 +51,6 @@ pub fn since_eyes(w: World) -> f32 {
 
 fn eyes_y(w: World) -> f32 {
     if (std.f32.floor((w.run_time - EYES_FIRST) / 30.0).to_i32() & 1) == 0 { 78.0 } else { 172.0 }
-}
-
-/// How the eater holds itself at one moment.
-@derive(Copy, Eq)
-struct Pose {
-    x: f32
-    y: f32
-    size: f32
-    ang: f32
-    gape: f32
-    tall: f32 // stretched along its own length when over 1
-    ink: f32
-}
-
-/// The act: it circles far below, surges up, opens, draws back, snaps, shakes and chews its meal,
-/// then swells once more and dives. `d` is seconds since it stirred; the bite is at BITE.
-fn eater_pose(m: Spot, d: f32) -> Pose {
-    // by look: turns while rising, how hard it shakes the meal, chews, turns while diving
-    let spins: [f32; 12] = [2.6, 0.3, 1.6, 2.2, -0.5, 0.2, 0.3, -0.5, 2.8, -2.4, 0.4, 1.8]
-    let shakes: [f32; 12] = [0.12, 0.2, 0.3, 0.16, 0.42, 0.16, 0.08, 0.26, 0.12, 0.5, 0.36, 0.7]
-    let chews: [f32; 12] = [3.0, 2.0, 1.0, 2.0, 2.0, 3.0, 1.0, 4.0, 2.0, 1.0, 3.0, 4.0]
-    let k = m.look.to_u64()
-    let way: f32 = if hash_u32(m.x.to_i32() * 7 + m.y.to_i32()) > 0.5 { 1.0 } else { -1.0 }
-    let rise = std.f32.clamp((d - 0.3) / 0.5, 0.0, 1.0)
-    let home = smoothstep(0.1, 0.85, d)
-    let q = d - BITE
-    let dive = std.f32.clamp((q - 0.8) / 0.75, 0.0, 1.0)
-    let down = dive * dive * (2.4 * dive - 1.4) // it swells a little before it goes
-    let size = (0.16 + 0.12 * smoothstep(0.0, 0.3, d)) * (1.0 - rise) + rise * (0.3 + 0.7 * ease_back(rise))
-    let tall = 1.0 + 0.24 * std.f32.sin(rise * std.f32.PI)
-    let gape = 0.1 + 0.95 * ease_back((d - 0.55) / 0.35) + 0.05 * std.f32.sin(d * 31.0) * rise
-    let ang = (1.0 - home) * spins[k] * way + 0.13 * std.f32.sin(d * 5.2 + way) + 0.05 * std.f32.sin(d * 12.7)
-    if q < 0.0 {
-        let back = smoothstep(BITE - 0.26, BITE - 0.1, d)
-        let snap = std.f32.clamp((q + 0.08) / 0.08, 0.0, 1.0)
-        size = size * (1.0 + 0.025 * std.f32.sin(d * 14.0)) - 0.13 * back + 0.33 * snap * snap
-        gape = (gape + 0.12 * back) * (1.0 - snap * snap)
-        tall = tall - 0.1 * back + 0.26 * snap
-    } else {
-        let ring = std.f32.exp(-q * 7.0) * std.f32.cos(q * 27.0)
-        let chewing = std.f32.clamp((q - 0.14) / 0.08, 0.0, 1.0) * std.f32.clamp((0.74 - q) / 0.08, 0.0, 1.0)
-        let jaw = std.f32.sin((q - 0.14) / 0.6 * std.f32.PI * chews[k]).abs()
-        size = (1.0 + 0.2 * ring) * (1.0 + 0.05 * jaw * chewing) * (1.0 - 0.9 * down)
-        gape = 0.3 * jaw * chewing
-        tall = 1.0 + 0.16 * ring - 0.09 * jaw * chewing + 0.3 * std.f32.sin(dive * std.f32.PI)
-        ang = ang + shakes[k] * std.f32.sin(q * 24.0) * std.f32.exp(-q * 2.6) + way * down * (0.5 + spins[k].abs() * 0.6)
-    }
-    let orbit = 21.0 * (1.0 - home) + 20.0 * std.f32.max(0.0, down)
-    let turn = way * (d * 6.0 + 1.0)
-    Pose {
-        x: m.x + std.f32.cos(turn) * orbit + 1.6 * std.f32.sin(d * 6.3),
-        y: m.y + std.f32.sin(turn) * orbit * 0.7 + 1.4 * std.f32.cos(d * 7.7) + 5.0 * (1.0 - rise),
-        size: 26.0 * size,
-        ang: ang,
-        gape: std.f32.clamp(gape, 0.0, 1.15),
-        tall: tall,
-        ink: 0.3 + 1.1 * (if q < 0.0 { rise } else { 1.0 - 1.1 * dive * dive }),
-    }
 }
 
 fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, o: Pose, t: f32, thin: f32) needs { std.Unsafe } {
