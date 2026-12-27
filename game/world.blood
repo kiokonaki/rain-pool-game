@@ -59,14 +59,7 @@ pub fn die(mut w: World) {
     if w.dead != 0 { return }
     w.dead = 1
     let pan = w.fish.x / W.to_f32() - 0.5
-    let f0 = rng_range(mut w, 150.0, 190.0)
-    push_plip(mut w, f0, 0.6, 9.0, pan, 0.0)
-    let f1 = rng_range(mut w, 900.0, 1400.0)
-    push_plip(mut w, f1, 0.14, 30.0, pan, 0.3)
-    let f2 = rng_range(mut w, 900.0, 1400.0)
-    push_plip(mut w, f2, 0.14, 30.0, pan, 0.55)
-    let f3 = rng_range(mut w, 900.0, 1400.0)
-    push_plip(mut w, f3, 0.14, 30.0, pan, 0.85)
+    push_sfx(mut w, SFX_SINK, 1.0, pan)
 }
 
 pub fn spawn_drop(mut w: World) {
@@ -126,8 +119,7 @@ pub fn cycle_initial(mut w: World, idx: u32, delta: i32) {
     if idx == 0 { w.init_c0 = next }
     else if idx == 1 { w.init_c1 = next }
     else { w.init_c2 = next }
-    let f = rng_range(mut w, 700.0, 1100.0)
-    push_plip(mut w, f, 0.15, 30.0, 0.0, 0.0)
+    push_sfx(mut w, SFX_TICK, 1.0, 0.0)
 }
 
 pub fn submit_initials(mut w: World) {
@@ -148,12 +140,12 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
     }
     if w.mode != MODE_PLAY && w.mode != MODE_ZOOM && w.is_touch != 0 && px < 36.0 && py < 14.0 {
         w.tilt_on = if w.tilt_on == 0 { 1 } else { 0 }
-        let f = rng_range(mut w, 700.0, 1100.0)
-        push_plip(mut w, f, 0.15, 30.0, 0.0, 0.0)
+        push_sfx(mut w, SFX_TICK, 1.0, 0.0)
         return
     }
     if w.mode == MODE_TITLE {
         go_mode(mut w, MODE_ZOOM)
+        push_sfx(mut w, SFX_DIVE, 1.0, 0.0)
     } else if w.mode == MODE_BOARD {
         new_run(mut w)
         go_mode(mut w, MODE_PLAY)
@@ -173,6 +165,7 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
 }
 
 pub fn handle_key(mut w: World, code: u32) {
+    w.sfx_count = 0 // the page already played the last tick's sounds; it reads these right after the key
     if code == 6 {
         w.muted = if w.muted == 0 { 1 } else { 0 }
         return
@@ -188,6 +181,7 @@ pub fn handle_key(mut w: World, code: u32) {
         else if w.init_slot == 1 { w.init_c1 = code }
         else { w.init_c2 = code }
         if w.init_slot < 2 { w.init_slot = w.init_slot + 1 }
+        push_sfx(mut w, SFX_TICK, 1.0, 0.0)
     } else if code == 1 {
         cycle_initial(mut w, w.init_slot, -1)
     } else if code == 2 {

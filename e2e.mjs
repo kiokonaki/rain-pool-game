@@ -6,6 +6,12 @@ import assert from "node:assert/strict";
 const BASE = process.env.BASE || "http://localhost:8787";
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 405, height: 540 } });
+// counts the sounds that really start: [offset, length] into the sheet
+await page.addInitScript(() => {
+  window.played = [];
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (w, o, d) { window.played.push([o, d, this.buffer.duration]); return start.call(this, w, o, d); };
+});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 const lit = () => page.evaluate(() => {
@@ -21,6 +27,9 @@ try {
   assert.ok((await (await start).json()).token, "a run gets a signed token");
   await page.waitForTimeout(2600);
   assert.ok((await lit()) > 20, "the pond and fish draw");
+  const played = await page.evaluate(() => window.played);
+  assert.ok(played.length >= 3, "the dive and the rain make sound");
+  assert.ok(played.every(([o, d, total]) => o >= 0.1 && d > 0.05 && o + d <= total), "every take lies inside the sheet");
   const scores = await (await fetch(BASE + "/api/scores")).json();
   assert.ok(Array.isArray(scores), "board API answers");
   assert.deepEqual(errors, []);

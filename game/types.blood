@@ -125,13 +125,26 @@ pub struct Enemy {
 
 @derive(Copy, Eq)
 pub struct Sfx {
-    kind: u32
-    f0: f32
+    id: u32
     amp: f32
-    decay: f32
     pan: f32
-    delay: f32
 }
+
+// Sound ids: the rows of public/sfx.json, in the order of sounds/pack.py.
+pub const SFX_DROP: u32 = 1
+pub const SFX_BIG: u32 = 2
+pub const SFX_STAR: u32 = 3
+pub const SFX_SINK: u32 = 4
+pub const SFX_DIVE: u32 = 5
+pub const SFX_HUNTER: u32 = 6
+pub const SFX_PUFFER: u32 = 7
+pub const SFX_EEL: u32 = 8
+pub const SFX_SCHOOL: u32 = 9
+pub const SFX_TELL: u32 = 10
+pub const SFX_PUFF: u32 = 11
+pub const SFX_KILL: u32 = 12
+pub const SFX_POP: u32 = 13
+pub const SFX_TICK: u32 = 14
 
 @derive(Copy, Eq)
 pub struct BoardRow {
@@ -255,30 +268,19 @@ pub fn grid_height_of(w: World) -> u32 {
     if w.mode == MODE_TITLE || w.mode == MODE_ZOOM { INTRO_H } else { H }
 }
 
-pub fn push_plip(mut w: World, f0: f32, amp: f32, decay: f32, pan: f32, delay: f32) {
+pub fn push_sfx(mut w: World, id: u32, amp: f32, pan: f32) {
     if w.sfx_count >= 16 { return }
-    let idx = w.sfx_count.to_u64()
-    w.sfx[idx] = Sfx { kind: 1, f0: f0, amp: amp, decay: decay, pan: pan, delay: delay }
-    w.sfx_count = w.sfx_count + 1
-}
-
-pub fn push_tap(mut w: World, f0: f32, amp: f32, pan: f32) {
-    if w.sfx_count >= 16 { return }
-    let idx = w.sfx_count.to_u64()
-    w.sfx[idx] = Sfx { kind: 2, f0: f0, amp: amp, decay: 0.0, pan: pan, delay: 0.0 }
+    w.sfx[w.sfx_count.to_u64()] = Sfx { id: id, amp: amp, pan: pan }
     w.sfx_count = w.sfx_count + 1
 }
 
 pub fn drop_sound(mut w: World, big: u32, x: f32) {
-    let gw = grid_width_of(w).to_f32()
-    let pan = (x / gw - 0.5) * 1.5
+    let pan = (x / grid_width_of(w).to_f32() - 0.5) * 1.5
     if big != 0 {
-        let f = rng_range(mut w, 380.0, 640.0)
-        push_plip(mut w, f, 0.5, 16.0, pan, 0.0)
+        push_sfx(mut w, SFX_BIG, 1.0, pan)
     } else {
-        let f = rng_range(mut w, 650.0, 1250.0)
-        let amp = rng_range(mut w, 0.25, 0.4)
-        push_plip(mut w, f, amp, 28.0, pan, 0.0)
+        let amp = rng_range(mut w, 0.75, 1.2)
+        push_sfx(mut w, SFX_DROP, amp, pan)
     }
 }
 
@@ -294,7 +296,7 @@ pub fn empty_enemy() -> Enemy {
         flank: 0.0, wits: 0.5, puff: 0.0, slot: 0,
     }
 }
-pub fn empty_sfx() -> Sfx { Sfx { kind: 0, f0: 0.0, amp: 0.0, decay: 0.0, pan: 0.0, delay: 0.0 } }
+pub fn empty_sfx() -> Sfx { Sfx { id: 0, amp: 0.0, pan: 0.0 } }
 pub fn empty_row() -> BoardRow { BoardRow { c0: 65, c1: 65, c2: 65, ms: 0 } }
 
 pub fn fresh() -> World {

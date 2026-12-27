@@ -1,0 +1,207 @@
+/// Rain Pool sounds, rendered with Bloodshot (github.com/anomalyco/bloodshot). Water is made of
+/// bubbles: a drop is a tiny contact, then a trapped bubble whose pitch rises as it dies. Glass is
+/// Bloodshot's modal strike. No recordings, no whooshes, no music. One WAV per take, dry.
+namespace bloodshot.rain_pool_sounds
+
+priv const SR: u32 = 48000u32
+priv const TAU: f64 = 6.283185307179586
+priv const OUT: str = "target/rain_pool_kit"
+
+priv fn ns(ms: f64) -> u64 { (ms * 1.0e6).to_u64() }
+priv fn u(mut tr: audio.sfx.Track, a: f64, b: f64) -> f64 { a + (b - a) * (tr.white_noise() * 0.5 + 0.5) }
+
+priv fn add(mut tr: audio.sfx.Track, i: u64, s: f64) {
+    if i >= tr.frames() { return }
+    tr.samples[i * 2] = tr.samples[i * 2] + s.to_f32()
+    tr.samples[i * 2 + 1] = tr.samples[i * 2 + 1] + s.to_f32()
+}
+
+/// A damped bubble. rise is how far the pitch climbs in one tau; under zero it sinks.
+priv fn bubble(mut tr: audio.sfx.Track, at: f64, f: f64, rise: f64, tau: f64, g: f64) {
+    let sr = SR.to_f64()
+    let start = (at * 0.001 * sr).to_u64()
+    let n = (tau * 0.007 * sr).to_u64()
+    let att = std.num.max(0.0012, 0.5 / f) * sr
+    let ph: f64 = 0.0
+    for i in 0..n {
+        let x = i.to_f64()
+        let t = x / (tau * 0.001 * sr)
+        let hz = f * audio.clamp_f64(1.0 + rise * t, 0.45, 2.4)
+        ph += TAU * hz / sr
+        let a = if x < att { 0.5 - 0.5 * std.f64.cos(TAU * 0.5 * x / att) } else { 1.0 }
+        add(mut tr, start + i, (std.f64.sin(ph) + 0.10 * std.f64.sin(2.0 * ph)) * g * a * std.f64.exp(-t))
+    }
+}
+
+/// A low bubble with overtones, so a phone speaker still plays it.
+priv fn deep(mut tr: audio.sfx.Track, at: f64, f: f64, rise: f64, tau: f64, g: f64) {
+    bubble(mut tr, at, f, rise, tau, g)
+    bubble(mut tr, at, f * 2.0, rise, tau * 0.8, g * 0.50)
+    bubble(mut tr, at, f * 3.02, rise, tau * 0.7, g * 0.34)
+}
+
+/// The skin of the water breaking: a short, soft puff of band-passed noise.
+priv fn skin(mut tr: audio.sfx.Track, at: f64, hz: f64, tau: f64, g: f64) {
+    let sr = SR.to_f64()
+    let start = (at * 0.001 * sr).to_u64()
+    let bp = audio.sfx.biquad_bandpass(sr, hz, 0.8)
+    for i in 0..(tau * 0.007 * sr).to_u64() {
+        let t = i.to_f64() / (tau * 0.001 * sr)
+        let a = std.num.min(1.0, i.to_f64() / (0.0008 * sr))
+        let x = tr.white_noise()
+        add(mut tr, start + i, bp.step(x) * g * a * std.f64.exp(-t))
+    }
+}
+
+priv fn glass(mut tr: audio.sfx.Track, at: f64, f: f64, ms: f64, bright: f64, g: f64) {
+    tr.strike(ns(at), audio.sfx.ModalMaterial.Glass, f, ms, bright, 0.0, g)
+}
+
+/// Two one-pole low-passes: takes the edge off, like hearing it from under the water.
+priv fn soften(mut tr: audio.sfx.Track, hz: f64) {
+    let k = 1.0 - std.f64.exp(-TAU * hz / SR.to_f64())
+    let a: f64 = 0.0
+    let b: f64 = 0.0
+    for i in 0..tr.frames() {
+        a += k * (tr.samples[i * 2].to_f64() - a)
+        b += k * (a - b)
+        tr.samples[i * 2] = b.to_f32()
+        tr.samples[i * 2 + 1] = b.to_f32()
+    }
+}
+
+priv fn length(name: str) -> f64 {
+    if name == "sink" || name == "dive" { 1700.0 } else if name == "eel" { 1100.0 } else { 600.0 }
+}
+
+priv fn play(mut tr: audio.sfx.Track, name: str) {
+    if name == "drop" {
+        let f = u(mut tr, 640.0, 1240.0)
+        skin(mut tr, 0.0, u(mut tr, 2200.0, 3800.0), 2.5, 0.16)
+        let at = u(mut tr, 4.0, 11.0)
+        bubble(mut tr, at, f, u(mut tr, 0.22, 0.42), u(mut tr, 24.0, 38.0), 0.5)
+        if u(mut tr, 0.0, 1.0) > 0.4 { bubble(mut tr, at + u(mut tr, 45.0, 95.0), f * u(mut tr, 1.25, 1.7), 0.3, 13.0, 0.12) }
+    } else if name == "big" {
+        skin(mut tr, 0.0, u(mut tr, 1100.0, 1700.0), 8.0, 0.30)
+        deep(mut tr, u(mut tr, 8.0, 15.0), u(mut tr, 300.0, 430.0), u(mut tr, 0.25, 0.4), u(mut tr, 46.0, 62.0), 0.5)
+        let at: f64 = 70.0
+        for _i in 0..3u64 {
+            at += u(mut tr, 15.0, 70.0)
+            bubble(mut tr, at, u(mut tr, 800.0, 1600.0), 0.3, u(mut tr, 10.0, 18.0), u(mut tr, 0.05, 0.12))
+        }
+    } else if name == "star" {
+        let f = u(mut tr, 1900.0, 2900.0)
+        glass(mut tr, 0.0, f, u(mut tr, 240.0, 380.0), 0.1, 0.4)
+        bubble(mut tr, 0.0, f, 0.0, 45.0, 0.12)
+    } else if name == "sink" {
+        // the water closes, then the last breath climbs out in thinner and thinner bubbles
+        skin(mut tr, 0.0, 900.0, 22.0, 0.4)
+        deep(mut tr, 6.0, u(mut tr, 175.0, 205.0), -0.22, 125.0, 0.6)
+        let at: f64 = 230.0
+        for i in 0..10u64 {
+            let k = i.to_f64() / 9.0
+            bubble(mut tr, at, (520.0 + 760.0 * k) * u(mut tr, 0.88, 1.12), 0.3, 34.0 - 18.0 * k, 0.20 * (1.0 - 0.75 * k))
+            at += u(mut tr, 55.0, 90.0) + 70.0 * k
+        }
+    } else if name == "dive" {
+        // through the surface: one deep gulp and a cloud of bubbles that thins out
+        skin(mut tr, 0.0, 750.0, 34.0, 0.5)
+        deep(mut tr, 8.0, u(mut tr, 150.0, 175.0), 0.12, 120.0, 0.6)
+        let at: f64 = 50.0
+        for i in 0..26u64 {
+            let k = i.to_f64() / 25.0
+            bubble(mut tr, at, u(mut tr, 380.0, 1000.0) * (1.0 + 0.5 * k), 0.3, u(mut tr, 14.0, 30.0), u(mut tr, 0.09, 0.20) * (1.0 - 0.8 * k))
+            at += u(mut tr, 12.0, 40.0) * (1.0 + 2.2 * k)
+        }
+    } else if name == "hunter" {
+        // two hollow knocks: stone on stone, under water
+        let f = u(mut tr, 215.0, 260.0)
+        let gap = u(mut tr, 105.0, 130.0)
+        tr.strike(ns(0.0), audio.sfx.ModalMaterial.Wood, f * 1.5, 110.0, 0.1, 0.0, 0.35)
+        deep(mut tr, 0.0, f, -0.05, 42.0, 0.42)
+        tr.strike(ns(gap), audio.sfx.ModalMaterial.Wood, f * 1.26, 120.0, 0.1, 0.0, 0.26)
+        deep(mut tr, gap, f * 0.84, -0.05, 52.0, 0.36)
+    } else if name == "puffer" {
+        // a round, sleepy glug
+        let f = u(mut tr, 190.0, 225.0)
+        deep(mut tr, 0.0, f, 0.45, 60.0, 0.42)
+        deep(mut tr, u(mut tr, 120.0, 150.0), f * 1.32, 0.45, 48.0, 0.32)
+    } else if name == "eel" {
+        // something long turns over far below
+        let f = u(mut tr, 128.0, 148.0)
+        for i in 0..7u64 {
+            let k = i.to_f64()
+            let bend = 1.0 + 0.20 * std.f64.sin(k * 1.05)
+            deep(mut tr, k * 95.0, f * bend, 0.10, 78.0, 0.34 * (1.0 - 0.09 * k))
+        }
+        bubble(mut tr, u(mut tr, 420.0, 560.0), u(mut tr, 420.0, 560.0), 0.4, 26.0, 0.10)
+    } else if name == "school" {
+        let at: f64 = 0.0
+        for _i in 0..6u64 {
+            bubble(mut tr, at, u(mut tr, 1300.0, 2100.0), 0.25, u(mut tr, 9.0, 15.0), u(mut tr, 0.2, 0.34))
+            at += u(mut tr, 22.0, 46.0)
+        }
+    } else if name == "tell" {
+        // a glass shiver in the 0.3 s before the hunter lunges, each tap a little higher and closer
+        let f = u(mut tr, 1250.0, 1500.0)
+        glass(mut tr, 0.0, f, 120.0, 0.1, 0.30)
+        glass(mut tr, 80.0, f * 1.122, 120.0, 0.1, 0.36)
+        glass(mut tr, 145.0, f * 1.26, 120.0, 0.1, 0.42)
+        glass(mut tr, 195.0, f * 1.414, 150.0, 0.1, 0.48)
+    } else if name == "puff" {
+        // it fills up: five gulps, each bigger and higher
+        let f = u(mut tr, 250.0, 300.0)
+        for i in 0..5u64 {
+            let k = i.to_f64()
+            deep(mut tr, k * 36.0, f * (1.0 + 0.19 * k), 0.3, 26.0 + 6.0 * k, 0.24 + 0.05 * k)
+        }
+    } else if name == "kill" {
+        skin(mut tr, 0.0, 1300.0, 9.0, 0.35)
+        deep(mut tr, 3.0, u(mut tr, 270.0, 330.0), -0.24, 60.0, 0.5)
+        let at: f64 = 150.0
+        for _i in 0..4u64 {
+            bubble(mut tr, at, u(mut tr, 900.0, 1500.0), 0.3, 15.0, u(mut tr, 0.06, 0.13))
+            at += u(mut tr, 35.0, 80.0)
+        }
+    } else if name == "pop" {
+        let f = u(mut tr, 1050.0, 1600.0)
+        skin(mut tr, 0.0, 2600.0, 2.0, 0.2)
+        bubble(mut tr, 2.0, f, 0.35, 15.0, 0.4)
+        bubble(mut tr, u(mut tr, 40.0, 65.0), f * 1.35, 0.3, 9.0, 0.12)
+    } else {
+        // tick: a fingertip on a wet glass
+        let f = u(mut tr, 860.0, 1000.0)
+        glass(mut tr, 0.0, f, 90.0, 0.0, 0.25)
+        bubble(mut tr, 0.0, f, 0.15, 16.0, 0.35)
+    }
+}
+
+priv fn render() -> u64 needs { std.sys.Fs } fails { bloodshot.Error } {
+    let names: Vec<(str, u64)> = [
+        ("drop", 12), ("big", 8), ("star", 8), ("sink", 4), ("dive", 3), ("hunter", 4), ("puffer", 4),
+        ("eel", 3), ("school", 4), ("tell", 5), ("puff", 4), ("kill", 5), ("pop", 6), ("tick", 5),
+    ]
+    let seed: u64 = 1
+    for (name, takes) in names {
+        for k in 0..takes {
+            let tr = audio.sfx.Track.new(ns(length(name)), SR)
+            tr.rng = tr.rng ^ (seed * 7919)
+            seed += 1
+            for _i in 0..8u64 { let _x = tr.white_noise() }
+            play(mut tr, name)
+            soften(mut tr, 5200.0)
+            bloodshot.write_wav_i24("$OUT/${name}_$k.wav", tr.to_buffer())?
+        }
+    }
+    seed - 1
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try {
+            let n = render()?
+            std.sys.Stdio.eprintln("rendered $n takes")
+            0u8
+        } catch { e => { std.sys.Stdio.eprintln("Rain Pool sounds: ${e.detail}"); 1u8 } }
+    }
+}

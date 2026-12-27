@@ -33,7 +33,10 @@ both die. Score is the time you stayed up; the best 10 go on a shared board with
   - `game/main.blood`: wasm32 FFI exports (`tick`, `width`, `height`, `state_bytes`, input/board/sfx bridges).
   - `game/world_tests.blood`: unit tests (`blood test`).
 - `public/index.html`: thin browser shell loading `public/game.wasm` onto a pixelated canvas,
-  synthesising Web Audio plips/taps from wasm sound events, and talking to `/api/*`.
+  playing `public/sfx.mp3` takes for wasm sound events, and talking to `/api/*`.
+- `sounds/`: the sound effects, synthesised with [Bloodshot](https://github.com/anomalyco/bloodshot).
+  `rain_pool_sounds.blood` holds the recipes; `BLOODSHOT_HOST=user@host sounds/build.sh` renders the
+  takes and `pack.py` packs `public/sfx.mp3` and `public/sfx.json` at the old loudness.
 - `src/worker.js`: a Cloudflare Worker that serves `public/` and the board API, on Workers KV
   (one key holds the top 10; used run tokens are keys that expire).
   `/api/start` signs a run token (HMAC with `SECRET`); `/api/score` takes initials and a score

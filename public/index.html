@@ -45,7 +45,7 @@ function setGrid(w, h) {
 }
 setGrid(135, 180);
 
-// ---------- sound: soft water plips and glassy taps ----------
+// ---------- sound: bubbles and wet glass ----------
 let ac = null, master = null, muted = localStorage.getItem("rp-muted") === "1";
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 function startAudio() {
@@ -70,29 +70,34 @@ function applyMuted(m) {
   localStorage.setItem("rp-muted", m ? "1" : "0");
   if (master) master.gain.value = m ? 0 : 0.32;
 }
-function plip(f0, amp, decay, pan, delay) {
-  if (!ac || muted) return;
-  const at = ac.currentTime + delay;
-  const o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner();
-  o.frequency.setValueAtTime(f0, at);
-  o.frequency.setTargetAtTime(f0 * 1.8, at, 1 / 45);
-  g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(amp, at + 0.005);
-  g.gain.setTargetAtTime(0, at + 0.005, 1 / decay);
-  p.pan.value = clamp(pan, -1, 1);
-  o.connect(g).connect(p).connect(master);
-  o.start(at); o.stop(at + 7 / decay);
+// Takes rendered by Bloodshot (sounds/). A row: [gain, start ms, each take's length ms], 20 ms apart.
+let sheet = null, rows = [], t0 = 0;
+const lastTake = {};
+(async () => {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const [r, m] = await Promise.all([fetch("sfx.json"), fetch("sfx.mp3")]);
+  rows = await r.json();
+  const bytes = await m.arrayBuffer();
+  sheet = await new Promise((ok, no) => new OAC(1, 1, 48000).decodeAudioData(bytes, ok, no));
+  // the click at 30 ms: decoders pad an mp3 by different amounts
+  t0 = sheet.getChannelData(0).findIndex((v) => Math.abs(v) > 0.3) / sheet.sampleRate - 0.03;
+})().catch((err) => console.warn("no sound:", err));
+function play(id, amp, pan) {
+  if (!ac || muted || !sheet || !rows[id - 1]) return;
+  const [gain, start, ...len] = rows[id - 1];
+  let k = Math.floor(Math.random() * (len.length - 1));
+  if (k >= lastTake[id]) k++; // never the same take twice in a row
+  lastTake[id] = k;
+  const at = start + len.slice(0, k).reduce((a, l) => a + l + 20, 0);
+  const s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner();
+  s.buffer = sheet; s.playbackRate.value = 0.96 + Math.random() * 0.08;
+  g.gain.value = gain * amp; p.pan.value = clamp(pan, -1, 1);
+  s.connect(g).connect(p).connect(master);
+  s.start(0, t0 + at / 1000, len[k] / 1000);
 }
-function tap(f1, amp, pan) {
-  if (!ac || muted) return;
-  const at = ac.currentTime, p = ac.createStereoPanner();
-  p.pan.value = clamp(pan, -1, 1); p.connect(master);
-  for (const [mul, a, dec] of [[1, amp, 30], [2.76, amp * 0.3, 55]]) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = f1 * mul;
-    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(a, at + 0.002); g.gain.setTargetAtTime(0, at + 0.002, 1 / dec);
-    o.connect(g).connect(p); o.start(at); o.stop(at + 0.3);
-  }
+function playQueued() {
+  const n = e.read_info(st, 7) >>> 0;
+  for (let i = 0; i < n; i++) play(e.read_sfx(st, i, 0), e.read_sfx(st, i, 1), e.read_sfx(st, i, 2));
 }
 
 // ---------- phone tilt + wake lock ----------
@@ -211,6 +216,7 @@ addEventListener("keydown", (ev) => {
     else if (ev.key === "ArrowLeft" || ev.key === "Backspace") e.send_key(st, 3);
     else if (ev.key === "ArrowRight") e.send_key(st, 4);
     else if (ev.key === "Enter") e.send_key(st, 5);
+    playQueued();
     ev.preventDefault();
     return;
   }
@@ -263,13 +269,7 @@ function loop(now) {
   const tNow = e.read_info(st, 5) !== 0;
   if (tNow !== tiltOn) { tiltOn = tNow; localStorage.setItem("rp-tilt", tiltOn ? "1" : "0"); }
 
-  const sfxN = e.read_info(st, 7) >>> 0;
-  for (let i = 0; i < sfxN; i++) {
-    const kind = e.read_sfx(st, i, 0);
-    const f0 = e.read_sfx(st, i, 1), amp = e.read_sfx(st, i, 2), dec = e.read_sfx(st, i, 3), pan = e.read_sfx(st, i, 4), del = e.read_sfx(st, i, 5);
-    if (kind === 1) plip(f0, amp, dec, pan, del);
-    else if (kind === 2) tap(f0, amp, pan);
-  }
+  playQueued();
 
   const runId = e.read_info(st, 1) >>> 0;
   if (runId !== lastRunId) { lastRunId = runId; tiltZero = tilt; keepAwake(); startServerRun(); }

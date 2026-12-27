@@ -74,12 +74,9 @@ pub fn read_sfx(state_addr: u32, idx: u32, field: u32) -> f32 {
         if idx >= w.sfx_count || idx >= 16 { return 0.0 }
         let s = w.sfx[idx.to_u64()]
         match field {
-            0 => s.kind.to_f32()
-            1 => s.f0
-            2 => s.amp
-            3 => s.decay
-            4 => s.pan
-            5 => s.delay
+            0 => s.id.to_f32()
+            1 => s.amp
+            2 => s.pan
             _ => 0.0
         }
     }

@@ -174,10 +174,9 @@ pub fn intro_sounds(mut w: World, t: f32) {
         let k = std.f32.floor((t + star_phase(i)) / star_period(i)).to_i32()
         if w.star_k_set[iu] != 0 && k != w.star_k[iu] {
             let st = intro_star(i, k)
-            let f1 = rng_range(mut w, 1900.0, 3100.0)
-            let amp = rng_range(mut w, 0.05, 0.08)
+            let amp = rng_range(mut w, 0.75, 1.2)
             let pan = (st.x / INTRO_W.to_f32() - 0.5) * 1.5
-            push_tap(mut w, f1, amp, pan)
+            push_sfx(mut w, SFX_STAR, amp, pan)
         }
         w.star_k[iu] = k
         w.star_k_set[iu] = 1

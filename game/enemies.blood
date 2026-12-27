@@ -112,20 +112,8 @@ pub fn spawn_enemy_kind(mut w: World, kind: u32) {
     }
 
     let pan = pt.x / W.to_f32() - 0.5
-    if kind == KIND_EEL {
-        let f = rng_range(mut w, 130.0, 160.0)
-        push_plip(mut w, f, 0.35, 8.0, pan, 0.0)
-    } else if kind == KIND_SCHOOL {
-        let f0 = rng_range(mut w, 1400.0, 2000.0)
-        push_plip(mut w, f0, 0.07, 40.0, pan, 0.0)
-        let f1 = rng_range(mut w, 1400.0, 2000.0)
-        push_plip(mut w, f1, 0.07, 40.0, pan, 0.07)
-        let f2 = rng_range(mut w, 1400.0, 2000.0)
-        push_plip(mut w, f2, 0.07, 40.0, pan, 0.14)
-    } else {
-        let f = rng_range(mut w, 200.0, 260.0)
-        push_plip(mut w, f, 0.3, 14.0, pan, 0.0)
-    }
+    let id = if kind == KIND_EEL { SFX_EEL } else if kind == KIND_SCHOOL { SFX_SCHOOL } else if kind == KIND_PUFFER { SFX_PUFFER } else { SFX_HUNTER }
+    push_sfx(mut w, id, 1.0, pan)
 }
 
 pub fn spawn_enemy(mut w: World) {
@@ -153,10 +141,7 @@ pub fn kill_enemy(mut w: World, idx: u64) {
     w.enemies[idx].dead = 1
     w.enemies[idx].dead_t = 0.0
     let pan = w.enemies[idx].x / W.to_f32() - 0.5
-    let f0 = rng_range(mut w, 170.0, 230.0)
-    push_plip(mut w, f0, 0.4, 11.0, pan, 0.0)
-    let f1 = rng_range(mut w, 1000.0, 1500.0)
-    push_plip(mut w, f1, 0.1, 30.0, pan, 0.3)
+    push_sfx(mut w, SFX_KILL, 1.0, pan)
 }
 
 pub fn kill_school_member(mut w: World, enemy_idx: u64, member_idx: u64) {
@@ -166,8 +151,7 @@ pub fn kill_school_member(mut w: World, enemy_idx: u64, member_idx: u64) {
     w.school_fish[m].dead = 1
     w.school_fish[m].dead_t = 0.0
     let pan = w.school_fish[m].x / W.to_f32() - 0.5
-    let f0 = rng_range(mut w, 1100.0, 1600.0)
-    push_plip(mut w, f0, 0.08, 35.0, pan, 0.0)
+    push_sfx(mut w, SFX_POP, 1.0, pan)
     let any_alive = false
     for j in 0..SCHOOL_SIZE {
         if w.school_fish[base + j].dead == 0 { any_alive = true }
@@ -251,8 +235,7 @@ fn update_hunter(mut w: World, idx: u64, dt: f32) {
         if d < 28.0 && e.st > 0.8 && e.age > SPAWN_FADE {
             e.state = STATE_TELL
             e.st = 0.0
-            let freq = rng_range(mut w, 1500.0, 2100.0)
-            push_plip(mut w, freq, 0.06, 40.0, e.x / W.to_f32() - 0.5, 0.0)
+            push_sfx(mut w, SFX_TELL, 1.0, e.x / W.to_f32() - 0.5)
         }
     } else if e.state == STATE_TELL {
         speed = 8.0
@@ -296,8 +279,7 @@ fn update_puffer(mut w: World, idx: u64, dt: f32) {
         if w.dead == 0 && d < 24.0 && e.st > 1.5 && e.age > SPAWN_FADE {
             e.state = STATE_PUFF
             e.st = 0.0
-            let freq = rng_range(mut w, 280.0, 340.0)
-            push_plip(mut w, freq, 0.35, 18.0, e.x / W.to_f32() - 0.5, 0.0)
+            push_sfx(mut w, SFX_PUFF, 1.0, e.x / W.to_f32() - 0.5)
         }
     } else {
         steer_enemy(mut e, 0.0, dt)
