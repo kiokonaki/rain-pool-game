@@ -15,6 +15,6 @@ test("swimming makes grey waves that stay bounded, and nothing else is grey", as
     e.compose(st, px, big, water);
     if (i % 60 === 0) for (const v of new Uint32Array(e.memory.buffer, big, 540 * 720)) seen.set(v, (seen.get(v) || 0) + 1);
   }
-  assert.deepEqual([...seen.keys()].sort((a, b) => a - b), [0xff000000, 0xff555555, 0xffffffff]);
+  assert.deepEqual([...seen.keys()].sort((a, b) => a - b), [0xff000000, 0xff444444, 0xffffffff]);
   for (const h of new Float32Array(e.memory.buffer, water, 43200)) assert.ok(Math.abs(h) < 30, `wave height ${h}`);
 });

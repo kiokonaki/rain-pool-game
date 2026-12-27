@@ -12,7 +12,7 @@ const WATER_CLOCK: u64 = 86400
 const WATER_AGES: u64 = 86401
 const WATER_TICK: f32 = 0.0166667
 
-const WAVE: u32 = 0xff555555u32 // the only grey in the game
+const WAVE: u32 = 0xff444444u32 // the only grey in the game
 
 /// Pushes the water down at a point and up around it, so the pond never fills or drains.
 fn press(water: std.ffi.MutPtr<f32>, x: f32, y: f32, r: f32, power: f32) needs { std.Unsafe } {
@@ -40,7 +40,7 @@ fn roll(water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
             let r = if x + 1 < gw { water.read_at(i + 1) } else { a }
             let u = if y > 0 { water.read_at(i - gw) } else { a }
             let d = if i + gw < CELLS { water.read_at(i + gw) } else { a }
-            water.write_at(CELLS + i, (water.read_at(CELLS + i) + 0.32 * (l + r + u + d - 4.0 * a)) * 0.988)
+            water.write_at(CELLS + i, (water.read_at(CELLS + i) + 0.32 * (l + r + u + d - 4.0 * a)) * 0.994)
         }
     }
     for i in 0..CELLS { water.write_at(i, (water.read_at(i) + water.read_at(CELLS + i)) * 0.998) }
@@ -103,12 +103,15 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water
     if w.mode == MODE_PLAY && (w.freeze_t > 0.0 || glowing(w)) { return }
     let light: f32 = if w.mode == MODE_PLAY && w.dead != 0 { iris_radius(w) - 2.0 } else { 999.0 }
     let fade: f32 = if w.mode == MODE_PLAY { std.f32.min(1.0, w.mode_t / FADE_IN) } else { 1.0 }
+    let level: f32 = 0.0
+    for i in 0..CELLS { level = level + water.read_at(i) }
+    level = level / CELLS.to_f32()
     for cy in 0..360i32 {
         let y = cy * 2 / 3
         for cx in 0..270i32 {
             let x = cx * 2 / 3
             let h = water.read_at(y.to_u64() * W.to_u64() + x.to_u64())
-            if std.f32.min(0.5, (h - 0.06) * 1.6) * fade <= bayer(cx, cy) { continue }
+            if std.f32.min(0.5, (h - level - 0.04) * 2.2) * fade <= bayer(cx, cy) { continue }
             if light < 900.0 && std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > light { continue }
             if !calm_spot(p, x, y) { continue }
             let o = (cy * 2).to_u64() * BIG_W.to_u64() + (cx * 2).to_u64()
