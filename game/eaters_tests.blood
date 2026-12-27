@@ -1,0 +1,76 @@
+namespace game
+
+fn meal(look: u32, n: i32) -> Spot {
+    Spot { x: 90.0, y: 105.0, t: 0.0, kind: (n % 4).to_u32(), look: look, seed: n * 7717 + 13, body: n * 911 + 5, age: (n % 5).to_u32() }
+}
+
+test "whatever its mood, and whoever fights for it, the mouth is shut over the meal at the bite" {
+    let moods: u32 = 0
+    let fights: u32 = 0
+    for look in 0..LOOKS {
+        for n in 0..60i32 {
+            let m = meal(look, n)
+            let o = eater_pose(m, life(m), BITE)
+            assert std.f32.hypot(o.x - m.x, o.y - m.y) < 5.0 && o.gape < 0.05
+            let (x, y) = meal_shift(m, BITE)
+            assert std.f32.hypot(x, y) < 0.01
+            moods = moods | (1u32 << mood_of(m.seed))
+            if rival_of(m) != ALONE {
+                fights = fights + 1
+                let other = rival_spot(m)
+                let r = rival_pose(m, other, life(other), BITE)
+                assert other.look != m.look && std.f32.hypot(r.x - m.x, r.y - m.y) > 9.0
+            }
+        }
+    }
+    assert moods == 31 && fights > 40
+}
+
+test "limbs trail but never fly off, and the same dice give the same limbs" {
+    let looks: [u32; 5] = [1, 6, 7, 9, 10]
+    for look in looks {
+        for n in 0..10i32 {
+            let w = still_pond()
+            w.meals[0] = meal(look, n)
+            w.splashes[0] = Splash { active: 1, x: 105.0, y: 112.0, age: -1.2, big: 1, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
+            let twin = w
+            let most: f32 = 0.0
+            for i in 0..250i32 {
+                let was = w.crews[0]
+                w.splashes[0].age = i.to_f32() / 60.0 - 1.2
+                w.splashes[0].active = if i > 72 && i < 140 { 1 } else { 0 }
+                twin.splashes[0] = w.splashes[0]
+                tick_depths(mut w, 0.0166)
+                tick_depths(mut twin, 0.0166)
+                assert w.crews[0] == twin.crews[0]
+                if was.born == 0 { continue }
+                for k in 0..(if look == 9 { 7u64 } else { JOINTS }) {
+                    let q = w.crews[0].j[k]
+                    most = std.f32.max(most, std.f32.hypot(q.x - was.j[k].x, q.y - was.j[k].y))
+                }
+            }
+            assert most > 0.5 && most < 11.0
+        }
+    }
+}
+
+test "one that comes back in a run is the same one, older; a new run forgets it" {
+    let w = still_pond()
+    let bodies: [i32; 11] = [0; 11]
+    let times: [u32; 11] = [0; 11]
+    for i in 0..60u32 {
+        w.meals[0] = no_spot()
+        let rng = w
+        rng_next_u32(mut rng)
+        feed(mut w, 50.0, 50.0, KIND_HUNTER)
+        assert w.rng == rng.rng // one roll of the dice, or the rain would change
+        let m = w.meals[0]
+        let k = m.look.to_u64()
+        assert m.age == times[k] && (m.age == 0 || m.body == bodies[k])
+        bodies[k] = m.body
+        times[k] = m.age + 1
+    }
+    new_run(mut w)
+    feed(mut w, 50.0, 50.0, KIND_HUNTER)
+    assert w.meals[0].age == 0
+}

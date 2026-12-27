@@ -6,9 +6,14 @@ namespace game
 // for the sound and the wave hang on it.
 
 /// One eater's own nature (the same all through its meal), and what it notices at this moment.
+/// Its body is its own for a whole run: when it comes back it is the same one, but older.
 @derive(Copy, Eq)
 pub struct Life {
     seed: i32
+    body: i32
+    age: u32
+    mood: u32
+    kind: u32 // what it eats
     way: f32 // 1, or -1 for its mirror image
     a: f32 // four rolls of the dice, 0 to 1
     b: f32
@@ -21,23 +26,27 @@ pub struct Life {
     fx: f32 // pushed away by a drop
     fy: f32
     start: f32 // startled by it, 0 to 1
+    hx: f32 // which way its loose parts trail
+    hy: f32
 }
 
 pub fn pick(seed: i32, k: i32) -> f32 { hash_u32(seed + k * 7919) }
 
-pub fn life(seed: i32) -> Life {
+pub fn life(m: Spot) -> Life {
+    let seed = m.body
     let part: [f32; 8] = [0.0; 8]
     for i in 0..8i32 { part[i.to_u64()] = pick(seed, 20 + i) }
     Life {
-        seed: seed, way: if pick(seed, 1) > 0.5 { 1.0 } else { -1.0 },
+        seed: m.seed, body: seed, age: m.age, mood: mood_of(m.seed), kind: m.kind,
+        way: if pick(seed, 1) > 0.5 { 1.0 } else { -1.0 },
         a: pick(seed, 2), b: pick(seed, 3), c: pick(seed, 4), e: pick(seed, 5), part: part,
-        gx: 0.0, gy: 0.0, near: 0.0, fx: 0.0, fy: 0.0, start: 0.0,
+        gx: 0.0, gy: 0.0, near: 0.0, fx: 0.0, fy: 0.0, start: 0.0, hx: 0.0, hy: 0.0,
     }
 }
 
 /// The same eater, aware of the pond.
 pub fn sense(w: World, m: Spot) -> Life {
-    let l = life(m.seed)
+    let l = life(m)
     let dx = w.fish.x - m.x
     let dy = w.fish.y - m.y
     let far = std.f32.hypot(dx, dy)
@@ -75,10 +84,11 @@ pub fn drift(l: Life, k: i32, x: f32) -> f32 {
 pub fn clock(l: Life, real: f32) -> f32 {
     if real < BITE {
         let x = real / BITE * std.f32.PI
-        return real + 0.17 * (l.a * 2.0 - 1.0) * std.f32.sin(x) + 0.07 * (l.b * 2.0 - 1.0) * std.f32.sin(x * 2.0)
+        return real + 0.17 * (pick(l.seed, 41) * 2.0 - 1.0) * std.f32.sin(x) + 0.07 * (pick(l.seed, 42) * 2.0 - 1.0) * std.f32.sin(x * 2.0)
     }
     let q = std.f32.max(0.0, real - BITE - 0.06) // the hit itself holds still for a blink, so you feel its weight
-    let meal = 0.56 + 0.42 * l.c
+    let c = pick(l.seed, 43)
+    let meal = 0.56 + 0.42 * (if l.mood == GREEDY { 0.4 * c } else if l.mood == LAZY { 0.8 + 0.2 * c } else { c })
     if q < meal { return BITE + q / meal * CHEWED }
-    BITE + CHEWED + (q - meal) / (0.95 + 0.35 * l.e) * 1.2
+    BITE + CHEWED + (q - meal) / (0.95 + 0.35 * pick(l.seed, 44)) * 1.2
 }

@@ -3,7 +3,7 @@ namespace game
 // The faces of the eater. Each says whether a point is part of the creature: (u, v) from the middle,
 // where the body lies, with 1 about its edge and v down; g how far its mouth is open, 0 to 1; t seconds.
 
-pub const LOOKS: u32 = 10
+pub const LOOKS: u32 = 11
 
 pub fn in_eater(look: u32, u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     match look {
@@ -14,9 +14,10 @@ pub fn in_eater(look: u32, u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
         4 => clam(u, v, g, t, l)
         5 => skull(u, v, g, t, l)
         6 => jelly(u, v, g, t, l)
-        7 => moray(u, v, g, t, l)
+        7 => moray_head(u, v, g, t, l) == 1
         8 => snapper(u, v, g, t, l)
-        _ => little_ones(u, v, g, t, l)
+        9 => false // the pack is drawn one by one
+        _ => sprout(u, v, g, t, l)
     }
 }
 
@@ -63,30 +64,11 @@ fn well(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     r > m - 0.34 * teeth(a - t * (0.5 + 1.2 * l.b), many) * std.f32.min(1.0, g * 1.5) || (r < m * 0.52 && r > m * 0.52 - 0.2 * teeth(a + t * (1.4 + 2.4 * l.e), few) && r > 0.1)
 }
 
-/// In: the tips curl in from all sides and join up. Out: the arms fold together and it jets away.
+/// The head in the middle of the arms. The arms themselves are in limbs.blood.
 fn arms(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let r = std.f32.hypot(u, v)
-    if r > 1.7 { return false }
-    let a = std.f32.atan2(v, u)
-    let head = (0.36 + 0.03 * std.f32.sin(a * 4.0 + t * 10.0)) * swing(t, 0.5, 0.35)
-    if r < head { return r > 0.11 && (r - 0.2).abs() > 0.03 }
-    let settle = smoothstep(0.55, 1.05, t)
-    let fold = smoothstep(0.0, 0.28, left(t))
-    let count = 5 + (l.a * 3.99).to_i32()
-    for i in 0..count {
-        let k = i.to_f32()
-        let one = l.part[i.to_u64()]
-        let from = 1.4 * (1.0 - smoothstep(0.04, 0.5, t - 0.28 * one))
-        let calm = (0.62 + 0.75 * g) * (0.78 + 0.4 * one)
-        let long = calm + (1.4 - calm) * std.f32.max(1.0 - settle, fold)
-        if r > long || r < from { continue }
-        let base = (k + 0.35 * one) * std.f32.TAU / count.to_f32()
-        let f = base + wrap(1.571 + (k - 0.5 * (count - 1).to_f32()) * 0.2 - base) * fold + (1.0 - 0.7 * fold) * (0.3 + 0.2 * g) * std.f32.sin(r * (3.6 + 2.0 * l.c) - t * (7.0 + 4.0 * one) + one * 19.0) * r
-            + (1.0 - g) * (1.0 - fold) * (r - 0.2) * (2.6 + 1.6 * l.e)
-        let d = wrap(a - f).abs() * r
-        if d < 0.25 * (1.0 - r / long * 0.8) { return !(d < 0.06 && std.f32.rem_euclid(r * 8.0 + k, 1.0) < 0.42 && r < long * 0.85) }
-    }
-    false
+    let head = (0.36 + 0.03 * std.f32.sin(std.f32.atan2(v, u) * 4.0 + t * 10.0)) * swing(t, 0.5, 0.35)
+    r < head && r > 0.11 && (r - 0.2).abs() > 0.03
 }
 
 /// In: the jaws stab up one after another. Out: it splits, and the three pieces sink on their own.
@@ -116,103 +98,46 @@ fn three_jaws(u0: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
     !(p > 0.93 && r > m + 0.12 && r < edge - 0.15)
 }
 
+/// How wide the bell of the jelly is, and how far it has folded inside out.
+pub fn bell_of(t: f32, g: f32, l: Life) -> (f32, f32) {
+    let fold = leave(t, 0.0, 0.5)
+    ((0.7 + 0.2 * g + 0.15 * std.f32.sin(t * (12.0 + 6.0 * l.c) - 0.8)) * (0.2 + 0.8 * swing(t, 0.32, 0.4)) * (1.0 - 0.85 * fold), fold)
+}
+
 /// In: a bead that opens like an umbrella, and lets its strands fall out. Out: it folds inside out.
 fn jelly(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let r = std.f32.hypot(u, v)
-    if r > 2.1 { return false }
+    if r > 1.3 { return false }
     let a = std.f32.atan2(v, u)
     let z = left(t)
-    let beat = t * (12.0 + 6.0 * l.c)
     let spots = 3.0 + std.f32.floor(l.a * 2.99)
-    let count = 6.0 + std.f32.floor(l.b * 4.99)
-    let fold = leave(t, 0.0, 0.5)
-    let bell = (0.7 + 0.2 * g + 0.15 * std.f32.sin(beat - 0.8) + 0.05 * std.f32.cos(a * 12.0)) * (0.2 + 0.8 * swing(t, 0.32, 0.4)) * (1.0 - 0.85 * fold)
+    let (bell, _) = bell_of(t, g, l)
+    if r > bell + 0.05 * std.f32.cos(a * 12.0) { return false }
     let cut = 2.0 * smoothstep(0.5, 1.0, z)
-    if r < bell {
-        if cut > 0.0 { return r > cut }
-        let m = 0.44 * g
-        if r < m { return r > m - 0.16 * teeth(a + 0.4 * std.f32.sin(t * 8.0), 9.0) }
-        let f = wrap(a * spots + 0.6 * std.f32.sin(t * 5.0)) / spots
-        let spot = std.f32.max(0.02, smoothstep(0.6, 0.95, t) * (1.0 - smoothstep(0.0, 0.3, z)))
-        let petal = oval(r - m - 0.2, f * r, 0.13 * spot, 0.2 * spot)
-        if petal < 1.0 { return petal < 0.45 }
-        return true
-    }
-    let reach = swing(t, 0.6, 0.45)
-    let long = bell + (1.35 + 0.3 * l.e + 0.28 * std.f32.sin(a * 2.0 + l.a * 20.0) - 0.26 * std.f32.sin(beat - 2.2) - 0.7) * reach + 0.35 * fold
-    if r > long || r < cut { return false }
-    let f = a + (1.0 - 0.8 * fold) * (0.3 * std.f32.sin(r * 7.0 - t * 10.0) + (1.0 - g) * (r - 0.6) * 0.8)
-    (std.f32.rem_euclid(f / std.f32.TAU * count, 1.0) - 0.5).abs() * r < 0.03 * count * (1.15 - r / long)
+    if cut > 0.0 { return r > cut }
+    let m = 0.44 * g
+    if r < m { return r > m - 0.16 * teeth(a + 0.4 * std.f32.sin(t * 8.0), 9.0) }
+    let f = wrap(a * spots + 0.6 * std.f32.sin(t * 5.0)) / spots
+    let spot = std.f32.max(0.02, smoothstep(0.6, 0.95, t) * (1.0 - smoothstep(0.0, 0.3, z)))
+    let petal = oval(r - m - 0.2, f * r, 0.13 * spot, 0.2 * spot)
+    petal > 1.0 || petal < 0.45
 }
 
-/// In: it draws a ring round the meal with its own body. Out: it winds down a hole in the middle.
-fn moray(u0: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
+/// The head of the moray, reaching in over its own body: a wedge that splits in two toothed jaws.
+/// 0 not part of it, 1 head, 2 a hole in the head (the eye, the open mouth).
+pub fn moray_head(u0: f32, v0: f32, g: f32, t: f32, l: Life) -> i32 {
     let round = t * (0.9 + 1.6 * l.a)
     let c = std.f32.cos(round)
     let s = std.f32.sin(round)
     let u = u0 * c + v0 * s
-    let v = v0 * c - u0 * s
-    let r = std.f32.hypot(u, v)
-    let a = std.f32.rem_euclid(std.f32.atan2(v, u), std.f32.TAU)
-    // the head, reaching in from the right: a wedge that splits in two toothed jaws
+    let y = (v0 * c - u0 * s).abs()
     let come = swing(t, 0.7 + 0.2 * l.b, 0.28) * (1.0 - smoothstep(0.0, 0.2, left(t)))
     let x = 0.62 - u + 0.8 * (1.0 - come) - 0.16 * (1.0 - g) + 0.05 * std.f32.sin(t * 16.0)
-    let y = v.abs()
-    if come > 0.5 && std.f32.hypot(u - 0.52, y - 0.17) < 0.07 { return false }
-    if come > 0.05 && x > -0.3 && x < 0.95 {
-        let split = 0.75 * g * std.f32.max(0.0, x - 0.12)
-        let out = split + 0.3 * std.f32.sqrt(std.f32.max(0.0, 1.0 - x * x / 0.95))
-        if y < out && y > split { return !(g < 0.15 && x > 0.12 && y < 0.03) }
-        if x > 0.25 && y <= split && y > split - 0.2 * tooth(x * 5.0) { return true }
-    }
-    // the body lies along a path: a ring, that from 0 on winds inwards
-    let slid = 13.5 * smoothstep(0.08, 1.0, left(t))
-    let long = (4.7 + 1.4 * l.c) * smoothstep(0.02, 0.8 + 0.25 * l.b, t)
-    let ring = 0.78 + 0.3 * g - 0.1 * jolt(t, 1.5) * std.f32.sin((t - BITE) * 12.0).abs()
-    for i in 0..3i32 {
-        let path = 0.2 - a + std.f32.TAU * i.to_f32() // how far past the head's old place
-        let turn = slid - path // 0 at the head, long at the tail
-        if turn < 0.0 || turn > long { continue }
-        let in_by = std.f32.max(0.0, path)
-        let calm = std.f32.exp(-in_by * 0.23)
-        let mid = (ring + std.f32.clamp(-path, 0.0, 6.1) * 0.03 + (0.04 + 0.08 * l.e) * std.f32.sin(turn * (2.2 + 2.0 * l.a) - t * (11.0 + 7.0 * l.b))) * calm
-        let half = (0.17 + 0.07 * l.e) * std.f32.sqrt(std.f32.max(0.0, 1.0 - turn / (long + 0.1))) * (0.25 + 0.75 * calm)
-        let d = (r - mid).abs()
-        if d < half { return !(d < half * 0.45 && std.f32.rem_euclid(turn * (1.1 + 1.2 * l.b) - t * 1.6, 1.0) < 0.3) }
-    }
-    false
-}
-
-/// Not one but many. In: a whirling ball that bursts open. Out: they turn tail and dart off, one by one.
-fn little_ones(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
-    if left(t) <= 0.0 && std.f32.hypot(u, v) > 1.9 { return false }
-    let burst = swing(t, 0.55, 0.4)
-    let count = 4 + (l.a * 3.99).to_i32()
-    for i in 0..count {
-        let one = l.part[i.to_u64()]
-        let k = one * 14.0
-        let gone = std.f32.clamp((left(t) - 0.5 * l.part[(7 - i).to_u64()]) / 0.5, 0.0, 1.0)
-        let a = (i.to_f32() + 0.3 * one) * std.f32.TAU / count.to_f32() + t * (0.6 + 1.5 * l.b) + 0.22 * std.f32.sin(t * 8.0 + k * 3.0) - (4.0 + 5.0 * l.c) * (1.0 - smoothstep(0.0, 0.85, t))
-        let near = (0.78 + 0.36 * one) * (0.55 + 0.45 * burst) * (1.0 - 0.6 * gone * gone) // small is deep
-        let dash = gone * gone * (2.4 * gone - 1.4)
-        let far = (0.46 + 0.4 * g + 0.2 * std.f32.sin(t * 15.0 + k * 2.4)) * (0.35 + 0.65 * burst) + 1.5 * dash
-        let c = std.f32.cos(a)
-        let s = std.f32.sin(a)
-        let x0 = (far - (u * c + v * s)) / near // towards the middle
-        let y0 = (v * c - u * s) / near
-        if x0 * x0 + y0 * y0 > 0.62 { continue }
-        // in the ball they swim after each other; then they face the meal; then they turn round
-        let h = 1.571 * (1.0 - smoothstep(0.5, 0.85, t)) + std.f32.PI * smoothstep(0.0, 0.4, gone)
-        let ch = std.f32.cos(h)
-        let sh = std.f32.sin(h)
-        let x = x0 * ch + y0 * sh
-        let y = y0 * ch - x0 * sh
-        let snap = 0.2 + 1.1 * std.f32.max(0.0, std.f32.sin(t * 20.0 + k * 1.9)) * (1.0 - gone)
-        if oval(x, y, 0.38, 0.27) < 1.0 {
-            if std.f32.hypot(x + 0.06, y.abs() - 0.14) < 0.055 { return false }
-            return !(x > 0.0 && y.abs() < x * snap - 0.07 * tooth(x * 9.0))
-        }
-        if x < -0.3 && x > -0.66 && (y - 0.08 * std.f32.sin(t * 24.0 + k)).abs() < (-x - 0.24) * 0.6 { return true }
-    }
-    false
+    if come <= 0.05 || x <= -0.3 || x >= 0.95 { return 0 }
+    let split = 0.75 * g * std.f32.max(0.0, x - 0.12)
+    let out = split + 0.3 * std.f32.sqrt(std.f32.max(0.0, 1.0 - x * x / 0.95))
+    if y >= out { return 0 }
+    if come > 0.5 && std.f32.hypot(u - 0.52, y - 0.17) < 0.07 { return 2 }
+    if y > split { return if g < 0.15 && x > 0.12 && y < 0.03 { 2 } else { 1 } }
+    if x > 0.25 && y > split - 0.2 * tooth(x * 5.0) { 1 } else { 2 }
 }

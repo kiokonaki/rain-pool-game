@@ -21,14 +21,35 @@ pub fn feed(mut w: World, x: f32, y: f32, kind: u32) {
     }
     if free == 9 { return }
     let dice = rng_next_u32(mut w)
-    w.look = (w.look + 1 + dice % (LOOKS - 1)) % LOOKS // any face but the last one
-    w.meals[free] = Spot { x: x, y: y, t: 0.0, kind: kind, look: w.look, seed: (dice >> 9).to_i32() }
+    let last = w.look
+    let seed = (dice >> 9).to_i32()
+    w.look = (last + 1 + dice % (LOOKS - 1)) % LOOKS // any face but the last one
+    if pick(seed, 33) < 0.35 { // often one that has eaten here before
+        for i in 0..LOOKS {
+            let k = (w.look + i) % LOOKS
+            if k != last && w.visits[k.to_u64()] > 0 {
+                w.look = k
+                break
+            }
+        }
+    }
+    let k = w.look.to_u64()
+    if w.visits[k] == 0 { w.known[k] = seed }
+    w.meals[free] = Spot { x: x, y: y, t: 0.0, kind: kind, look: w.look, seed: seed, body: w.known[k], age: w.visits[k] }
+    w.visits[k] = w.visits[k] + 1
+    w.crews[free] = no_crew()
 }
 
 pub fn tick_depths(mut w: World, dt: f32) {
     for i in 0..2u64 {
         let was = w.meals[i].t
         w.meals[i].t = std.f32.min(99.0, was + dt)
+        let m = w.meals[i]
+        if m.t < EAT_END && m.t >= STIR {
+            let c = w.crews[i]
+            tick_crew(w, mut c, m, dt)
+            w.crews[i] = c
+        }
         if was < EAT_BITE && was + dt >= EAT_BITE { push_sfx(mut w, SFX_BIG, 0.5, w.meals[i].x / W.to_f32() - 0.5) }
     }
     // the eyes jump from place to place: mostly to the fish, sometimes at nothing
@@ -60,7 +81,11 @@ fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, l0: Life, o: Po
     let l = l0 // it looks along its own axes
     l.gx = (l0.gx * c + l0.gy * s) * l0.way
     l.gy = l0.gy * c - l0.gx * s
-    let r = std.f32.ceil(o.size * (if left(t) > 0.0 && (look == 9 || look == 2) { 2.8 } else { 2.2 })).to_i32()
+    l.hx = (l0.hx * c + l0.hy * s) * l0.way
+    l.hy = l0.hy * c - l0.hx * s
+    // how far out the shape goes: the limbs are not part of it
+    let reach: f32 = if look == 1 { 0.6 } else if look == 6 || look == 10 { 1.4 } else if look == 7 { 1.5 } else if left(t) > 0.0 && look == 2 { 2.8 } else { 2.2 }
+    let r = std.f32.ceil(o.size * reach).to_i32()
     let x0 = std.f32.floor(o.x).to_i32()
     let y0 = std.f32.floor(o.y).to_i32()
     for py in std.num.max(0i32, y0 - r)..std.num.min(gh.to_i32(), y0 + r) {
@@ -69,15 +94,30 @@ fn draw_pose(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, look: u32, l0: Life, o: Po
             let n = 0.5 * std.f32.sin(px.to_f32() * 0.45 + py.to_f32() * 0.3 + t * 12.0) // water bends its edges
             let e = (px.to_f32() + 0.5 + n - o.x) / o.size * std.f32.sqrt(o.tall)
             let f = (py.to_f32() + 0.5 - n - o.y) / o.size * std.f32.sqrt(o.tall)
-            if in_eater(look, (e * c + f * s) * l.way, (f * c - e * s) / o.tall, o.gape, t, l) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
+            if (e * e + f * f) > reach * reach * o.tall { continue }
+            let (u, v) = give((e * c + f * s) * l.way, (f * c - e * s) / o.tall, t, l)
+            if in_eater(look, u, v, o.gape, t, l) && !(l.age > 1 && scarred(u, v, l)) { plot_ink(p, gw, gh, px.to_f32(), py.to_f32(), INK_DARK) }
+            else if look == 7 && moray_head(u, v, o.gape, t, l) == 2 { clear_px(p, gw, gh, px, py) }
         }
     }
 }
 
-fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, m: Spot) needs { std.Unsafe } {
+fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, k: u64) needs { std.Unsafe } {
+    let m = w.meals[k]
     if m.t < STIR || m.t >= EAT_END { return }
     let l = sense(w, m)
     let d = clock(l, m.t - STIR)
+    if rival_of(m) != ALONE { draw_rival(p, gw, gh, w, m) }
+    let o = eater_pose(m, l, d)
+    if m.look == 9 {
+        draw_pack(p, gw, gh, w.crews[k], l, o, d)
+        return
+    }
+    if w.crews[k].born != 0 { // its loose parts trail behind it, and swing past when it stops
+        l.hx = std.f32.clamp((w.crews[k].lag.x - o.x) / 26.0, -0.4, 0.4)
+        l.hy = std.f32.clamp((w.crews[k].lag.y - o.y) / 26.0, -0.4, 0.4)
+    }
+    draw_limbs(p, gw, gh, w.crews[k], m.look, l, o, d)
     // where it was a moment ago, thinned out: a trail behind every quick move
     // (never while it hovers: that would fill its eyes and teeth)
     let quick = d < 0.6 || (d - BITE).abs() < 0.07 || left(d) > 0.6
@@ -87,7 +127,15 @@ fn draw_eater(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, m: Spot) needs 
         let back = clock(l, then)
         if then > 0.0 { draw_pose(p, gw, gh, m.look, l, eater_pose(m, l, back), back, 0.5 - 0.17 * i.to_f32()) }
     }
-    draw_pose(p, gw, gh, m.look, l, eater_pose(m, l, d), d, 1.0)
+    draw_pose(p, gw, gh, m.look, l, o, d, 1.0)
+}
+
+/// The other one that wants this meal, across from the first.
+fn draw_rival(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, m: Spot) needs { std.Unsafe } {
+    let other = rival_spot(m)
+    let l = sense(w, other)
+    let d = clock(l, m.t - STIR)
+    draw_pose(p, gw, gh, other.look, l, rival_pose(m, other, l, d), d, 1.0)
 }
 
 /// The body on its way down. It trembles as the mouth opens, and is sucked in at the bite.
@@ -96,14 +144,15 @@ fn draw_body(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, m: Spot) needs { std.Unsaf
     let u = m.t / EAT_BITE
     let fear = smoothstep(EAT_BITE - 0.7, EAT_BITE - 0.1, m.t)
     let pull = std.f32.clamp((m.t - EAT_BITE + 0.14) / 0.14, 0.0, 1.0)
-    let x = m.x + 1.5 * std.f32.sin(m.t * 9.0) + 1.3 * fear * std.f32.sin(m.t * 71.0)
-    let y = m.y + 1.5 * u + 1.0 * fear * std.f32.cos(m.t * 57.0)
+    let (sx, sy) = meal_shift(m, clock(life(m), std.f32.max(0.0, m.t - STIR)))
+    let x = m.x + sx + 1.5 * std.f32.sin(m.t * 9.0) + 1.3 * fear * std.f32.sin(m.t * 71.0)
+    let y = m.y + sy + 1.5 * u + 1.0 * fear * std.f32.cos(m.t * 57.0)
     let f = Fish { x: x, y: y, vx: 0.0, vy: 0.0, ang: 6.28 * pick(m.seed, 9) + u * 2.0 + pull * 2.5 }
     draw_fish_ink(p, gw, gh, f, m.t * fear, 1.1, (1.8 - 0.6 * u) * (1.0 - 0.6 * pull), if m.kind == KIND_PUFFER { 0.75 } else { 1.0 }, INK_DEEP)
 }
 
 pub fn draw_eaters(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
-    for i in 0..2u64 { draw_eater(p, gw, gh, w, w.meals[i]) }
+    for i in 0..2u64 { draw_eater(p, gw, gh, w, i) }
     for i in 0..2u64 { draw_body(p, gw, gh, w.meals[i]) }
 }
 

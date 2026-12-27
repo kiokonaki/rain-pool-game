@@ -91,6 +91,8 @@ pub struct Spot {
     kind: u32
     look: u32 // which eater comes
     seed: i32 // and how it behaves this time
+    body: i32 // whose body it is: the same one may come back in a run
+    age: u32 // how often it has eaten in this run
 }
 
 @derive(Copy, Eq)
@@ -235,6 +237,9 @@ pub struct World {
     ghost_t: f32
     meals: [Spot; 2]
     look: u32
+    crews: [Crew; 2] // the moving parts of what eats meals[0] and meals[1]
+    known: [i32; 11] // the body of each eater met in this run
+    visits: [u32; 11]
     plumes: [Spot; 2]
     eye_x: f32
     eye_y: f32
@@ -337,7 +342,7 @@ pub fn drop_sound(mut w: World, big: u32, x: f32) {
 
 pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
 pub fn empty_splash() -> Splash { Splash { active: 0, x: 0.0, y: 0.0, age: 0.0, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } }
-pub fn no_spot() -> Spot { Spot { x: 0.0, y: 0.0, t: 99.0, kind: 0, look: 0, seed: 0 } }
+pub fn no_spot() -> Spot { Spot { x: 0.0, y: 0.0, t: 99.0, kind: 0, look: 0, seed: 0, body: 0, age: 0 } }
 pub fn empty_wake() -> Wake { Wake { active: 0, x: 0.0, y: 0.0, age: 0.0 } }
 pub fn empty_sf() -> SchoolFish { SchoolFish { dead: 1, x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, dead_t: 0.0 } }
 pub fn empty_pt() -> Pt { Pt { x: 0.0, y: 0.0 } }
@@ -413,6 +418,9 @@ pub fn fresh() -> World {
         ghost_a: 0.0,
         ghost_t: 0.0,
         meals: [no_spot(); 2],
+        crews: [no_crew(); 2],
+        known: [0; 11],
+        visits: [0; 11],
         look: 0,
         plumes: [no_spot(); 2],
         eye_x: 0.0,

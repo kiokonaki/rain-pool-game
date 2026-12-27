@@ -1,0 +1,244 @@
+namespace game
+
+// Limbs with weight. The acts say where an arm, a strand or a tail wants to be; here every joint
+// follows on its own spring, weaker towards the tip, so it trails, overshoots and settles, and a drop
+// throws each joint by itself. Stepped at a fixed rate, so the same dice give the same meal.
+
+pub const JOINTS: u64 = 80
+const LIMB_H: f32 = 0.008333334
+
+@derive(Copy, Eq)
+pub struct Joint {
+    x: f32
+    y: f32
+    vx: f32
+    vy: f32
+}
+
+/// The moving parts of one meal's eater.
+@derive(Copy, Eq)
+pub struct Crew {
+    acc: f32
+    born: u32
+    lag: Joint // where its loose parts think it is
+    j: [Joint; 80]
+}
+
+/// Where a joint wants to be, in the eater's own axes, and half the limb's width there (0 to hide it).
+@derive(Copy, Eq)
+struct Want {
+    u: f32
+    v: f32
+    half: f32
+}
+
+pub fn no_joint() -> Joint { Joint { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0 } }
+pub fn no_crew() -> Crew { Crew { acc: 0.0, born: 0, lag: no_joint(), j: [no_joint(); 80] } }
+
+/// How many limbs, and joints in each.
+pub fn limbs(look: u32, l: Life) -> (u64, u64) {
+    match look {
+        1 => (std.num.min(8i32, 5 + (l.a * 2.99).to_i32() + l.age.to_i32()).to_u64(), 9)
+        6 => (std.num.min(10i32, 6 + (l.b * 3.99).to_i32() + l.age.to_i32()).to_u64(), 7)
+        7 => (1, 30)
+        10 => (grown_limbs(l), 8)
+        _ => (0, 0)
+    }
+}
+
+fn want(look: u32, i: u64, n: u64, d: f32, g: f32, l: Life) -> Want {
+    match look {
+        1 => arm_at(i, n, d, g, l)
+        6 => strand_at(i, n, d, g, l)
+        7 => coil_at(n, d, g, l)
+        _ => grown_at(i, n, d, g, l)
+    }
+}
+
+/// In: the tips curl in from all sides and join up. Out: the arms fold together and it jets away.
+fn arm_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
+    let (count, many) = limbs(1, l)
+    let k = i.to_f32()
+    let one = l.part[i]
+    let settle = smoothstep(0.55, 1.05, t)
+    let fold = smoothstep(0.0, 0.28, left(t))
+    let calm = (0.62 + 0.75 * g) * (0.78 + 0.4 * one)
+    let long = calm + (1.4 - calm) * std.f32.max(1.0 - settle, fold)
+    let r = 0.28 + (long - 0.28) * n.to_f32() / (many - 1).to_f32()
+    let from = 1.4 * (1.0 - smoothstep(0.04, 0.5, t - 0.28 * one))
+    let base = (k + 0.35 * one) * std.f32.TAU / count.to_f32()
+    let f = base + wrap(1.571 + (k - 0.5 * (count.to_f32() - 1.0)) * 0.2 - base) * fold
+        + (1.0 - 0.7 * fold) * (0.3 + 0.2 * g) * std.f32.sin(r * (3.6 + 2.0 * l.c) - t * (7.0 + 4.0 * one) + one * 19.0) * r
+        + (1.0 - g) * (1.0 - fold) * (r - 0.2) * (2.6 + 1.6 * l.e)
+    let hold = 0.6 * smoothstep(1.0, 1.35, t) * (1.0 - smoothstep(BITE + 0.35, BITE + 0.6, t)) // every other arm takes hold of the meal
+    let reach = if i % 2 == 0 { r * (1.0 - hold * r / long) } else { r }
+    Want { u: std.f32.cos(f) * reach, v: std.f32.sin(f) * reach, half: if r < from - 0.12 { 0.0 } else { 0.2 * (1.0 - r / long * 0.8) } }
+}
+
+fn strand_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
+    let (count, many) = limbs(6, l)
+    let (bell, fold) = bell_of(t, g, l)
+    let a = (i.to_f32() + 0.5) * std.f32.TAU / count.to_f32()
+    let beat = t * (12.0 + 6.0 * l.c)
+    let reach = swing(t, 0.6, 0.45)
+    let long = bell + (0.65 + 0.3 * l.e + 0.28 * std.f32.sin(a * 2.0 + l.a * 20.0) - 0.26 * std.f32.sin(beat - 2.2)) * reach + 0.35 * fold
+    let cut = 2.0 * smoothstep(0.5, 1.0, left(t))
+    let r = bell * 0.9 + (long - bell * 0.9) * n.to_f32() / (many - 1).to_f32()
+    let f = a - (1.0 - 0.8 * fold) * (0.3 * std.f32.sin(r * 7.0 - t * 10.0) + (1.0 - g) * (r - 0.6) * 0.8)
+    Want { u: std.f32.cos(f) * r, v: std.f32.sin(f) * r, half: if r < cut || long < bell + 0.05 { 0.0 } else { 0.11 * (1.15 - r / long) } }
+}
+
+/// The body of the moray lies along a path: a ring, that from the exit on winds down a hole.
+fn coil_at(n: u64, t: f32, g: f32, l: Life) -> Want {
+    let round = t * (0.9 + 1.6 * l.a)
+    let slid = 13.5 * smoothstep(0.08, 1.0, left(t))
+    let long = (4.7 + 1.1 * l.c) * smoothstep(0.02, 0.8 + 0.25 * l.b, t)
+    let ring = 0.78 + 0.3 * g - 0.1 * jolt(t, 1.5) * std.f32.sin((t - BITE) * 12.0).abs()
+    let turn = long * n.to_f32() / 29.0
+    let path = slid - turn
+    let calm = std.f32.exp(-std.f32.max(0.0, path) * 0.23)
+    let mid = (ring + std.f32.clamp(-path, 0.0, 6.1) * 0.03 + (0.04 + 0.08 * l.e) * std.f32.sin(turn * (2.2 + 2.0 * l.a) - t * (11.0 + 7.0 * l.b))) * calm
+    let a = 0.2 - path + round
+    Want { u: std.f32.cos(a) * mid, v: std.f32.sin(a) * mid, half: (0.17 + 0.07 * l.e) * std.f32.sqrt(std.f32.max(0.0, 1.0 - turn / (long + 0.1))) * (0.25 + 0.75 * calm) }
+}
+
+/// From the eater's own axes to the pond.
+fn out_of(o: Pose, way: f32, u: f32, v: f32) -> (f32, f32) {
+    let c = std.f32.cos(o.ang)
+    let s = std.f32.sin(o.ang)
+    let x = u * way
+    let y = v * o.tall
+    let k = o.size / std.f32.sqrt(o.tall)
+    (o.x + (x * c - y * s) * k, o.y + (x * s + y * c) * k)
+}
+
+fn pull(mut p: Joint, x: f32, y: f32, k: f32, calm: f32) {
+    let drag = 2.0 * calm * std.f32.sqrt(k)
+    p.vx = p.vx + ((x - p.x) * k - p.vx * drag) * LIMB_H
+    p.vy = p.vy + ((y - p.y) * k - p.vy * drag) * LIMB_H
+    let fast = std.f32.max(1.0, std.f32.hypot(p.vx, p.vy) / 600.0) // water holds it back
+    p.vx = p.vx / fast
+    p.vy = p.vy / fast
+    p.x = p.x + p.vx * LIMB_H
+    p.y = p.y + p.vy * LIMB_H
+}
+
+/// A drop that has just landed throws what is near it.
+pub fn thrown(w: World, x: f32, y: f32) -> (f32, f32) {
+    let ax: f32 = 0.0
+    let ay: f32 = 0.0
+    for i in 0..MAX_SPLASHES {
+        let s = w.splashes[i]
+        if s.active == 0 || s.age > 0.1 { continue }
+        let dx = x - s.x
+        let dy = y - s.y
+        let far = std.f32.hypot(dx, dy) + 3.0
+        if far > 60.0 { continue }
+        let hit = (if s.big != 0 { 3400.0 } else { 1900.0 }) * std.f32.exp(-far / 17.0) / far
+        ax = ax + dx * hit
+        ay = ay + dy * hit
+    }
+    (ax * LIMB_H, ay * LIMB_H)
+}
+
+pub fn tick_crew(w: World, mut c: Crew, m: Spot, dt: f32) {
+    c.acc = c.acc + dt
+    let l = sense(w, m)
+    while c.acc >= LIMB_H {
+        c.acc = c.acc - LIMB_H
+        let real = m.t - STIR - c.acc
+        if real < 0.0 { continue }
+        let d = clock(l, real)
+        let o = eater_pose(m, l, d)
+        if c.born == 0 { c.lag = Joint { x: o.x, y: o.y, vx: 0.0, vy: 0.0 } }
+        let lag = c.lag
+        pull(mut lag, o.x, o.y, 210.0, 0.32)
+        c.lag = lag
+        if m.look == 9 { tick_pack(w, mut c, m, l, o, d) }
+        let (count, many) = limbs(m.look, l)
+        for i in 0..count {
+            for n in 0..many {
+                let to = want(m.look, i, n, d, o.gape, l)
+                let (x, y) = out_of(o, l.way, to.u, to.v)
+                let p = c.j[i * many + n]
+                if c.born == 0 { p = Joint { x: x, y: y, vx: 0.0, vy: 0.0 } }
+                let u = n.to_f32() / (many - 1).to_f32()
+                let (ax, ay) = thrown(w, p.x, p.y)
+                p.vx = p.vx + ax * (0.4 + 0.6 * u)
+                p.vy = p.vy + ay * (0.4 + 0.6 * u)
+                pull(mut p, x, y, if m.look == 7 { 520.0 } else { 1100.0 - 880.0 * u }, 0.42)
+                c.j[i * many + n] = p
+            }
+        }
+        c.born = 1
+    }
+}
+
+/// A stroke that gets thinner or thicker, in the eater's grey.
+pub fn thick(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, a: Pt, b: Pt, ra: f32, rb: f32, ink: f32) needs { std.Unsafe } {
+    let r = std.f32.max(ra, rb) + 1.0
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let len = std.f32.max(0.001, dx * dx + dy * dy)
+    let x0 = std.num.max(0i32, std.f32.floor(std.f32.min(a.x, b.x) - r).to_i32())
+    let x1 = std.num.min(gw.to_i32() - 1, std.f32.ceil(std.f32.max(a.x, b.x) + r).to_i32())
+    let y0 = std.num.max(0i32, std.f32.floor(std.f32.min(a.y, b.y) - r).to_i32())
+    let y1 = std.num.min(gh.to_i32() - 1, std.f32.ceil(std.f32.max(a.y, b.y) + r).to_i32())
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if ink <= bayer(x, y) { continue }
+            let px = x.to_f32() + 0.5 - a.x
+            let py = y.to_f32() + 0.5 - a.y
+            let k = std.f32.clamp((px * dx + py * dy) / len, 0.0, 1.0)
+            let ex = px - dx * k
+            let ey = py - dy * k
+            let half = ra + (rb - ra) * k
+            if ex * ex + ey * ey < half * half { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), INK_DARK) }
+        }
+    }
+}
+
+/// A point on the soft curve through four joints, between the middle two.
+fn along(a: Joint, b: Joint, c: Joint, d: Joint, f: f32) -> Pt {
+    let f2 = f * f
+    let f3 = f2 * f
+    let wa = -0.5 * f3 + f2 - 0.5 * f
+    let wb = 1.5 * f3 - 2.5 * f2 + 1.0
+    let wc = -1.5 * f3 + 2.0 * f2 + 0.5 * f
+    let wd = 0.5 * f3 - 0.5 * f2
+    Pt { x: a.x * wa + b.x * wb + c.x * wc + d.x * wd, y: a.y * wa + b.y * wb + c.y * wc + d.y * wd }
+}
+
+pub fn draw_limbs(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, look: u32, l: Life, o: Pose, d: f32) needs { std.Unsafe } {
+    if c.born == 0 { return }
+    let (count, many) = limbs(look, l)
+    let cuts: i32 = if look == 7 { 1 } else { 3 } // the moray has joints enough
+    for i in 0..count {
+        let at = i * many
+        let wide: f32 = 0.0
+        for n in 0..many {
+            let half = want(look, i, n, d, o.gape, l).half * o.size
+            let u = n.to_f32() / (many - 1).to_f32()
+            if half > 0.0 { half = std.f32.max(0.75, half) * (1.0 + 0.9 * gulp(l, d, if look == 7 { u * 1.15 } else { u + 0.2 })) }
+            if n > 0 && half > 0.0 && wide > 0.0 {
+                let b = c.j[at + n - 1]
+                let e = c.j[at + n]
+                let a = c.j[at + (if n > 1 { n - 2 } else { 0 })]
+                let f = c.j[at + std.num.min(many - 1, n + 1)]
+                let from = Pt { x: b.x, y: b.y }
+                for k in 1..=cuts {
+                    let q = k.to_f32() / cuts.to_f32()
+                    let to = along(a, b, e, f, q)
+                    thick(p, gw, gh, from, to, wide + (half - wide) * (q - 1.0 / cuts.to_f32()), wide + (half - wide) * q, o.ink)
+                    from = to
+                }
+                // suckers on the arms, spots on the moray
+                if wide > 2.4 && n + 2 < many && (look == 1 || (look == 7 && n % 3 == 0)) {
+                    for y in 0..2i32 { for x in 0..2i32 { clear_px(p, gw, gh, b.x.to_i32() + x, b.y.to_i32() + y) } }
+                }
+            }
+            wide = half
+        }
+        if look == 10 { draw_tip(p, gw, gh, l, c.j[at + many - 2], c.j[at + many - 1], i, o, d) }
+    }
+}

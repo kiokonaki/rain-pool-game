@@ -1,0 +1,94 @@
+namespace game
+
+// The eleventh eater has no drawing of its own: its body grows from its seed, by rules. Always a round
+// mouth in the middle and at least four limbs, so it never comes out as a fish.
+
+/// Its proportions: the mouth's kind (0 ring, 1 petals, 2 star), two-sided or round, and what its limbs end in.
+fn mouth_kind(l: Life) -> i32 { (l.a * 2.99).to_i32() }
+fn two_sided(l: Life) -> bool { l.b > 0.5 }
+fn tip_kind(l: Life) -> i32 { (l.c * 3.99).to_i32() } // 0 thin, 1 claw, 2 fork, 3 paddle
+
+pub fn grown_limbs(l: Life) -> u64 {
+    let n = std.num.min(8i32, 4 + (l.e * 3.99).to_i32() + l.age.to_i32())
+    (if two_sided(l) { n + (n & 1) } else { n }).to_u64()
+}
+
+fn root(i: u64, l: Life) -> f32 {
+    let count = grown_limbs(l).to_f32()
+    let k = i.to_f32()
+    if !two_sided(l) { return (k + 0.4 * l.part[i]) * std.f32.TAU / count }
+    let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+    std.f32.HALF_PI + side * (0.45 + (i / 2).to_f32() / std.f32.max(1.0, count * 0.5 - 1.0) * (1.4 + 0.6 * l.part[7]))
+}
+
+/// In: the limbs unroll like ferns, one after another. Out: they all sweep back at once, twice, and it is gone.
+pub fn grown_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
+    let twin = if two_sided(l) { i / 2 } else { i } // a pair is alike
+    let one = l.part[twin]
+    let side: f32 = if two_sided(l) && i % 2 == 1 { -1.0 } else { 1.0 }
+    let u = n.to_f32() / 7.0
+    let out = swing(t, 0.15 + 0.4 * one, 0.55)
+    let z = left(t)
+    let sweep = std.f32.sin(smoothstep(0.05, 0.95, z) * std.f32.PI * 3.0) * smoothstep(0.0, 0.1, z)
+    let long = (0.75 + 0.55 * l.part[6] + 0.25 * one) * (0.25 + 0.75 * out) * (1.0 - 0.35 * z)
+    let roll = side * (4.2 * (1.0 - out) + (l.part[5] - 0.3) * 1.5 + 0.5 * (1.0 - g) * one)
+    let hold = smoothstep(1.0, 1.35, t) * (1.0 - smoothstep(BITE + 0.35, BITE + 0.6, t))
+    let a = root(i, l)
+    let x = std.f32.cos(a) * 0.42
+    let y = std.f32.sin(a) * 0.42
+    // walk along the limb: each piece turns a little more than the one before
+    let steps = n.to_i32()
+    let h = a
+    for k in 0..steps {
+        let f = k.to_f32() / 7.0
+        h = h + (roll + side * 2.1 * hold * (if twin % 2 == 0 { 1.0 } else { 0.35 }) + side * 1.6 * sweep) / 7.0
+            + 0.34 * std.f32.sin(t * (6.0 + 4.0 * l.part[4]) - f * 6.0 + twin.to_f32() * 2.1) * (0.3 + f)
+        x = x + std.f32.cos(h) * long / 7.0
+        y = y + std.f32.sin(h) * long / 7.0
+    }
+    Want { u: x, v: y, half: (0.09 + 0.1 * l.part[3]) * (1.0 - 0.7 * u) * std.f32.min(1.0, 0.3 + out) }
+}
+
+/// What a limb ends in: a claw that snaps, a fork, or a paddle.
+fn draw_tip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, a: Joint, b: Joint, i: u64, o: Pose, t: f32) needs { std.Unsafe } {
+    let kind = tip_kind(l)
+    if kind == 0 { return }
+    let h = std.f32.atan2(b.y - a.y, b.x - a.x)
+    let k = o.size / 26.0
+    let at = Pt { x: b.x, y: b.y }
+    if kind == 3 {
+        thick(p, gw, gh, at, Pt { x: b.x + std.f32.cos(h) * 4.0 * k, y: b.y + std.f32.sin(h) * 4.0 * k }, 1.6 * k, 2.7 * k, o.ink)
+        return
+    }
+    let open = if kind == 1 { 0.3 + 0.45 * std.f32.sin(t * 8.0 + i.to_f32() * 1.7).abs() } else { 0.65 }
+    let long = (if kind == 1 { 6.5 } else { 5.0 }) * k
+    for s in 0..2i32 {
+        let e = h + (if s == 0 { open } else { -open })
+        thick(p, gw, gh, at, Pt { x: b.x + std.f32.cos(e) * long, y: b.y + std.f32.sin(e) * long }, 1.8 * k, 0.8, o.ink)
+    }
+}
+
+/// The head: a lobed disc round the mouth, with eyes on the rim that watch the fish.
+pub fn sprout(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
+    let r = std.f32.hypot(u, v)
+    if r > 0.95 { return false }
+    let a = std.f32.atan2(v, u)
+    let kind = mouth_kind(l)
+    let lobes = 3.0 + std.f32.floor(l.part[0] * 3.99)
+    let edge = (0.56 + 0.1 * l.part[1]) * (1.0 + (if kind == 1 { 0.1 + 0.22 * g } else { 0.07 }) * std.f32.cos(a * lobes + 0.5 * std.f32.sin(t * 5.0)))
+    if r > edge { return false }
+    let eyes = 2 + (l.part[2] * 3.99).to_i32()
+    for i in 0..eyes {
+        let h = if two_sided(l) { -std.f32.HALF_PI + (i.to_f32() - 0.5 * (eyes - 1).to_f32()) * 0.75 } else { (i.to_f32() + 0.5) * std.f32.TAU / eyes.to_f32() }
+        let ex = u - std.f32.cos(h) * 0.45
+        let ey = v - std.f32.sin(h) * 0.45
+        let far = std.f32.hypot(ex, ey)
+        if far < 0.1 + 0.03 * l.start { return std.f32.hypot(ex - 0.05 * l.gx, ey - 0.05 * l.gy) < 0.05 * wink(t, 1.1 + 0.5 * l.part[i.to_u64()]) }
+        if far < 0.14 { return true }
+    }
+    let hole = 0.4 * g
+    let many = 5.0 + std.f32.floor(l.part[3] * 5.99)
+    if kind == 2 { hole = 0.42 * g * (0.55 + 0.45 * std.f32.cos(a * 5.0 + t)) }
+    if g < 0.12 { return !(r < 0.27 && r > 0.05 && teeth(a, many) > 0.8) } // shut, it puckers
+    r > hole - (if kind == 2 { 0.0 } else { 0.18 * teeth(a - t * 0.8, many) })
+}

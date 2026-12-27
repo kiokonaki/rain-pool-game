@@ -135,10 +135,10 @@ test "whatever the dice say, an eater never jumps, bites on time and leaves noth
     w.fish.y = 100.0
     w.splashes[0] = Splash { active: 0, x: 105.0, y: 112.0, age: 0.0, big: 1, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
     for look in 0..LOOKS {
-        for n in 0..24i32 {
-            let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: look, seed: n * 7717 + 13 }
+        for n in 0..40i32 {
+            let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: (n % 4).to_u32(), look: look, seed: n * 7717 + 13, body: n * 7717 + 13, age: (n % 5).to_u32() }
             assert worst_step(mut w, m) < 1.0
-            let l = life(m.seed)
+            let l = life(m)
             assert (clock(l, BITE) - BITE).abs() < 0.001 && left(clock(l, EAT_END - STIR - 0.02)) >= 1.0
             let end = eater_pose(m, l, 9.0)
             for i in 0..100i32 {
@@ -151,10 +151,14 @@ test "whatever the dice say, an eater never jumps, bites on time and leaves noth
 }
 
 test "no two meals are alike, and the same dice give the same meal" {
-    let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: 0, seed: 5 }
-    let one = eater_pose(m, life(5), 1.0)
-    assert one == eater_pose(m, life(5), 1.0)
-    for n in 6..60i32 { assert one != eater_pose(m, life(n), 1.0) }
+    let m = Spot { x: 90.0, y: 100.0, t: 0.0, kind: KIND_HUNTER, look: 0, seed: 5, body: 5, age: 0 }
+    let one = eater_pose(m, life(m), 1.0)
+    assert one == eater_pose(m, life(m), 1.0)
+    for n in 6..60i32 {
+        let other = m
+        other.seed = n // even the same body never eats the same way
+        assert one != eater_pose(other, life(other), 1.0)
+    }
     let w = still_pond()
     feed(mut w, 50.0, 50.0, KIND_HUNTER)
     let first = w.meals[0].seed
