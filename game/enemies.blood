@@ -89,7 +89,7 @@ pub fn spawn_enemy_kind(mut w: World, kind: u32) {
 
     w.enemies[slot_idx] = Enemy {
         active: 1, kind: kind, x: pt.x, y: pt.y, vx: 0.0, vy: 0.0, ang: ang,
-        age: 0.0, st: st_init, state: STATE_SWIM, dead: 0, dead_t: 0.0,
+        age: -RISE, st: st_init, state: STATE_SWIM, dead: 0, dead_t: 0.0,
         flank: flank, wits: wits, puff: 0.0, slot: sc_slot,
     }
 
@@ -399,14 +399,14 @@ fn update_school(mut w: World, idx: u64, dt: f32) {
     w.enemies[idx].y = cy
 }
 
-fn enemy_circle_count(w: World, idx: u64) -> u64 {
+pub fn enemy_circle_count(w: World, idx: u64) -> u64 {
     let e = w.enemies[idx]
     if e.kind == KIND_EEL { w.eel_segs_len.to_u64() }
     else if e.kind == KIND_SCHOOL { SCHOOL_SIZE }
     else { 1 }
 }
 
-fn enemy_circle_valid(w: World, idx: u64, ci: u64) -> bool {
+pub fn enemy_circle_valid(w: World, idx: u64, ci: u64) -> bool {
     let e = w.enemies[idx]
     if e.kind == KIND_SCHOOL {
         let base = e.slot.to_u64() * SCHOOL_SIZE
@@ -416,14 +416,14 @@ fn enemy_circle_valid(w: World, idx: u64, ci: u64) -> bool {
     }
 }
 
-fn enemy_circle_x(w: World, idx: u64, ci: u64) -> f32 {
+pub fn enemy_circle_x(w: World, idx: u64, ci: u64) -> f32 {
     let e = w.enemies[idx]
     if e.kind == KIND_EEL { w.eel_segs[ci].x }
     else if e.kind == KIND_SCHOOL { w.school_fish[e.slot.to_u64() * SCHOOL_SIZE + ci].x }
     else { e.x }
 }
 
-fn enemy_circle_y(w: World, idx: u64, ci: u64) -> f32 {
+pub fn enemy_circle_y(w: World, idx: u64, ci: u64) -> f32 {
     let e = w.enemies[idx]
     if e.kind == KIND_EEL { w.eel_segs[ci].y }
     else if e.kind == KIND_SCHOOL { w.school_fish[e.slot.to_u64() * SCHOOL_SIZE + ci].y }
@@ -465,6 +465,7 @@ pub fn update_enemies(mut w: World, dt: f32) {
             continue
         }
         w.enemies[i].age = w.enemies[i].age + dt
+        if w.enemies[i].age < 0.0 { continue } // still rising from the deep
         w.enemies[i].st = w.enemies[i].st + dt
         let k = w.enemies[i].kind
         if k == KIND_HUNTER { update_hunter(mut w, i, dt) }

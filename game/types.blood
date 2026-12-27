@@ -203,6 +203,22 @@ pub struct World {
     bones_x: f32
     bones_y: f32
     bones_ms: u32
+    turn_t: f32
+    turn_x: f32
+    turn_y: f32
+    turn_a: f32
+    slap_t: f32
+    slap_x: f32
+    slap_y: f32
+    slap_side: u32
+    slap_ready: u32
+    slap_pace: f32
+    beat: f32
+    ghost: u32
+    ghost_x: f32
+    ghost_y: f32
+    ghost_a: f32
+    ghost_t: f32
     fish: Fish
     has_target: u32
     target_x: f32
@@ -359,13 +375,29 @@ pub fn fresh() -> World {
         bones_x: 0.0,
         bones_y: 0.0,
         bones_ms: 0,
+        turn_t: 99.0,
+        turn_x: 0.0,
+        turn_y: 0.0,
+        turn_a: 0.0,
+        slap_t: 99.0,
+        slap_x: 0.0,
+        slap_y: 0.0,
+        slap_side: 0,
+        slap_ready: 1,
+        slap_pace: 0.0,
+        beat: 1.0,
+        ghost: 0,
+        ghost_x: 0.0,
+        ghost_y: 0.0,
+        ghost_a: 0.0,
+        ghost_t: 0.0,
         fish: Fish { x: 90.0, y: 148.8, vx: 0.0, vy: 0.0, ang: -std.f32.HALF_PI },
         has_target: 0,
         target_x: 90.0,
         target_y: 148.8,
         spawn_acc: 0.4,
         wake_acc: 0.0,
-        enemy_t: 5.0,
+        enemy_t: 4.4,
         amb_t: 0.0,
         drops: [empty_drop(); 32],
         splashes: [empty_splash(); 32],

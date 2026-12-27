@@ -248,6 +248,31 @@ function keepBones() {
   if (ms && now !== bones) localStorage.setItem("rp-bones", bones = now);
 }
 
+// the ghost: where the fish was, ten times a second, on this browser's best run.
+// Saved as "ms;" and four base-36 digits a point: two for x, two for y.
+let ghost = localStorage.getItem("rp-ghost") || "", path = "", wasPlaying = false;
+if (!/^\d{1,8};([0-9a-z]{4})+$/.test(ghost)) ghost = "";
+const b36 = (n) => n.toString(36).padStart(2, "0");
+function runGhost(playing) {
+  if (playing) {
+    if (!wasPlaying) path = "";
+    const at = e.read_info(st, 14) / 100, pts = ghost.slice(ghost.indexOf(";") + 1), n = pts.length / 4;
+    while (path.length / 4 <= at) path += b36(e.read_info(st, 9)) + b36(e.read_info(st, 10));
+    if (n > 1) {
+      const u = Math.min(at, n - 1), i = Math.min(Math.floor(u), n - 2);
+      const v = (k, o) => parseInt(pts.substr(k * 4 + o, 2), 36), mix = (o) => v(i, o) + (v(i + 1, o) - v(i, o)) * (u - i);
+      e.set_ghost(st, at < n - 1 ? 1 : 2, mix(0), mix(2));
+    }
+  } else if (wasPlaying) {
+    const ms = e.read_info(st, 3) >>> 0;
+    if (ms > (parseInt(ghost) || 0)) {
+      ghost = ms + ";" + path;
+      try { localStorage.setItem("rp-ghost", ghost); } catch { /* full: it lasts until the page closes */ }
+    }
+  }
+  wasPlaying = playing;
+}
+
 let last = performance.now();
 function loop(now) {
   const dtMs = Math.max(1, Math.min(50, Math.round(now - last)));
@@ -279,6 +304,7 @@ function loop(now) {
 
   playQueued();
   keepBones();
+  runGhost(e.read_info(st, 0) === 2);
 
   const runId = e.read_info(st, 1) >>> 0;
   if (runId !== lastRunId) { lastRunId = runId; tiltZero = tilt; keepAwake(); startServerRun(); }

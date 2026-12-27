@@ -6,25 +6,34 @@ pub const BIG_W: u32 = 540
 pub const BIG_H: u32 = 720
 
 // The surface is a sheet of real waves, one height per game pixel. The page keeps it between
-// frames, all zeros at first: the heights, their speeds, then WATER_CLOCK and the splash ages.
+// frames, all zeros at first: the heights, their speeds, then WATER_CLOCK and the ages of
+// what makes waves: the splashes, then a hard turn and a slap on the edge.
 const CELLS: u64 = 43200
 const WATER_CLOCK: u64 = 86400
 const WATER_AGES: u64 = 86401
+const CAP: f32 = 0.85 // how high a wave must be to break white
 const WATER_TICK: f32 = 0.0166667
 
-const WAVE: u32 = 0xff444444u32 // the only grey in the game
+const WAVE: u32 = 0xff444444u32
 
-/// Pushes the water down at a point and up around it, so the pond never fills or drains.
+/// Pushes the water down at a point and up around it. What the edge cuts off is given back,
+/// so the pond never fills or drains.
 fn press(water: std.ffi.MutPtr<f32>, x: f32, y: f32, r: f32, power: f32) needs { std.Unsafe } {
     let reach = r * 2.4
-    for j in std.f32.floor(y - reach).to_i32()..=std.f32.floor(y + reach).to_i32() {
-        for i in std.f32.floor(x - reach).to_i32()..=std.f32.floor(x + reach).to_i32() {
-            if i < 0 || j < 0 || i >= W.to_i32() || j >= H.to_i32() { continue }
-            let dx = i.to_f32() - x
-            let dy = j.to_f32() - y
-            let q = (dx * dx + dy * dy) / (r * r)
-            let at = CELLS + j.to_u64() * W.to_u64() + i.to_u64()
-            water.write_at(at, water.read_at(at) - power * (1.0 - q) * std.f32.exp(-q))
+    let sum: f32 = 0.0
+    let n: f32 = 0.0
+    for pass in 0..2u32 {
+        for j in std.f32.floor(y - reach).to_i32()..=std.f32.floor(y + reach).to_i32() {
+            for i in std.f32.floor(x - reach).to_i32()..=std.f32.floor(x + reach).to_i32() {
+                if i < 0 || j < 0 || i >= W.to_i32() || j >= H.to_i32() { continue }
+                let dx = i.to_f32() - x
+                let dy = j.to_f32() - y
+                let q = (dx * dx + dy * dy) / (r * r)
+                let k = (1.0 - q) * std.f32.exp(-q)
+                if pass == 0 { sum = sum + k; n = n + 1.0; continue }
+                let at = CELLS + j.to_u64() * W.to_u64() + i.to_u64()
+                water.write_at(at, water.read_at(at) - power * (k - sum / n))
+            }
         }
     }
 }
@@ -53,7 +62,8 @@ fn swimmers(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
     }
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
-        if e.active == 0 || e.dead != 0 { continue }
+        if e.active == 0 || e.dead != 0 || e.age < 0.0 { continue }
+        if e.age < 0.1 { press(water, e.x, e.y, 6.0, 0.3) } // it breaks the surface
         if e.kind == KIND_PUFFER {
             press(water, e.x, e.y, 3.4 + 4.0 * e.puff, if e.state == STATE_PUFF && e.st < 0.15 { 0.5 } else { 0.05 })
         } else if e.kind == KIND_HUNTER {
@@ -64,21 +74,71 @@ fn swimmers(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
     }
 }
 
+/// True once for each new event: its age is younger than the one seen here last frame.
+fn fresh_wave(water: std.ffi.MutPtr<f32>, slot: u64, age: f32) -> bool needs { std.Unsafe } {
+    let was = water.read_at(WATER_AGES + slot)
+    water.write_at(WATER_AGES + slot, age)
+    age < 90.0 && (age < was || was == 0.0)
+}
+
+/// How far out the closing ring of a big drop still is.
+fn breath(d: Drop) -> f32 {
+    let u = d.t / d.warn
+    36.0 * (1.0 - u * u) + 7.0
+}
+
+/// Before a big drop lands, the water inside the closing ring goes flat.
+fn hold_breath(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
+    for i in 0..MAX_DROPS {
+        let d = w.drops[i]
+        if d.active == 0 || d.big == 0 { continue }
+        let r = breath(d)
+        for y in std.f32.max(0.0, d.y - r).to_i32()..std.f32.min(H.to_f32(), d.y + r).to_i32() {
+            for x in std.f32.max(0.0, d.x - r).to_i32()..std.f32.min(W.to_f32(), d.x + r).to_i32() {
+                if std.f32.hypot(x.to_f32() - d.x, y.to_f32() - d.y) > r { continue }
+                let at = y.to_u64() * W.to_u64() + x.to_u64()
+                water.write_at(at, water.read_at(at) * 0.8)
+                water.write_at(CELLS + at, water.read_at(CELLS + at) * 0.6)
+            }
+        }
+    }
+}
+
+/// The closing ring itself: water drawn towards the mark.
+fn drawn_in(w: World, x: f32, y: f32) -> f32 {
+    let most: f32 = 0.0
+    if w.mode != MODE_PLAY { return most }
+    for i in 0..MAX_DROPS {
+        let d = w.drops[i]
+        if d.active == 0 || d.big == 0 || (x - d.x).abs() > 52.0 || (y - d.y).abs() > 52.0 { continue }
+        let q = (std.f32.hypot(x - d.x, y - d.y) - breath(d)) / 3.0
+        most = std.f32.max(most, 0.6 * std.f32.exp(-q * q))
+    }
+    most
+}
+
 /// Brings the waves up to the game's clock.
 fn stir(w: World, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
     for i in 0..MAX_SPLASHES {
         let s = w.splashes[i]
         let age: f32 = if s.active != 0 { s.age } else { 99.0 }
-        // a splash younger than the one seen here last frame has just landed
-        if s.active != 0 && (age < water.read_at(WATER_AGES + i) || water.read_at(WATER_AGES + i) == 0.0) {
-            press(water, s.x, s.y, if s.big != 0 { 5.0 } else { 3.2 }, if s.big != 0 { 3.0 } else { 2.2 })
+        if fresh_wave(water, i, age) { press(water, s.x, s.y, if s.big != 0 { 5.0 } else { 3.2 }, if s.big != 0 { 5.5 } else { 2.2 }) }
+    }
+    if fresh_wave(water, 32, w.turn_t) { press(water, w.turn_x, w.turn_y, 5.0, 1.4) }
+    if fresh_wave(water, 33, w.slap_t) {
+        for k in -4..=4i32 {
+            let q = k.to_f32() / 3.0
+            let along = k.to_f32() * 6.0
+            press(water, w.slap_x + (if w.slap_side > 1 { along } else { 0.0 }), w.slap_y + (if w.slap_side > 1 { 0.0 } else { along }), 4.0, 1.7 * std.f32.exp(-q * q))
         }
-        water.write_at(WATER_AGES + i, age)
     }
     let then = water.read_at(WATER_CLOCK)
     if w.clock_t - then > 0.1 || w.clock_t < then { then = w.clock_t - WATER_TICK }
     while then + WATER_TICK <= w.clock_t + 0.0001 {
-        if w.mode == MODE_PLAY { swimmers(w, water) }
+        if w.mode == MODE_PLAY {
+            swimmers(w, water)
+            hold_breath(w, water)
+        }
         roll(water)
         then = then + WATER_TICK
     }
@@ -98,7 +158,19 @@ fn calm_spot(p: std.ffi.MutPtr<u8>, x: i32, y: i32) -> bool needs { std.Unsafe }
     true
 }
 
-/// The crests, in dark grey grain.
+/// Your time, gathering out of the waves where you sank: how solid the grain is at a point.
+fn time_grain(w: World, x: f32, y: f32) -> f32 {
+    let buf: [u8; 24] = [32u8; 24]
+    let n = push_fmt_ms(mut buf, 0, std.f32.floor(w.run_time * 1000.0).to_u32())
+    let k: f32 = if n > 4 { 8.0 } else { 10.0 }
+    let c = std.f32.floor((x - (W.to_f32() - (n.to_f32() * 4.0 - 1.0) * k) * 0.5) / k).to_i32()
+    let r = std.f32.floor((y - 95.0) / k).to_i32()
+    if c < 0 || r < 0 || r > 4 || c >= n.to_i32() * 4 || (c & 3) == 3 { return 0.0 }
+    if ((glyph_bits(buf[(c / 4).to_u64()]) >> (14 - (r * 3 + (c & 3))).to_u32()) & 1) == 0 { return 0.0 }
+    0.8 * std.f32.clamp((w.dead_t - 0.25 - std.f32.hypot(x - w.fish.x, y - w.fish.y) / 330.0) / 0.45, 0.0, 1.0)
+}
+
+/// The crests, in dark grey grain. Where waves pile up, they break white.
 fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water: std.ffi.MutPtr<f32>) needs { std.Unsafe } {
     if w.mode == MODE_PLAY && (w.freeze_t > 0.0 || glowing(w)) { return }
     let light: f32 = if w.mode == MODE_PLAY && w.dead != 0 { iris_radius(w) - 2.0 } else { 999.0 }
@@ -106,19 +178,29 @@ fn draw_surface(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>, water
     let level: f32 = 0.0
     for i in 0..CELLS { level = level + water.read_at(i) }
     level = level / CELLS.to_f32()
+    let any_big = false
+    for i in 0..MAX_DROPS { if w.drops[i].active != 0 && w.drops[i].big != 0 { any_big = true } }
     for cy in 0..360i32 {
         let y = cy * 2 / 3
         for cx in 0..270i32 {
             let x = cx * 2 / 3
             let h = water.read_at(y.to_u64() * W.to_u64() + x.to_u64())
-            if std.f32.min(0.5, (h - level - 0.04) * 2.2) * fade <= bayer(cx, cy) { continue }
-            if light < 900.0 && std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > light { continue }
+            let b = bayer(cx, cy)
+            let crest = std.f32.max(std.f32.min(0.5, (h - level - 0.04) * 2.2), if any_big { drawn_in(w, x.to_f32(), y.to_f32()) } else { 0.0 }) * fade
+            let white = light > 900.0 && (h - level - CAP) * 1.2 > b && std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > 14.0
+            if light < 900.0 {
+                let bob = std.f32.clamp((h - level) * 2.0, -2.0, 2.0)
+                if y > 90 && y < 150 && time_grain(w, x.to_f32(), y.to_f32() + bob) > b { white = true }
+                else if std.f32.hypot(x.to_f32() - w.fish.x, y.to_f32() - w.fish.y) > light { continue }
+            }
+            if !white && crest <= b { continue }
             if !calm_spot(p, x, y) { continue }
             let o = (cy * 2).to_u64() * BIG_W.to_u64() + (cx * 2).to_u64()
-            big.write_at(o, WAVE)
-            big.write_at(o + 1, WAVE)
-            big.write_at(o + BIG_W.to_u64(), WAVE)
-            big.write_at(o + BIG_W.to_u64() + 1, WAVE)
+            let ink: u32 = if white { 0xffffffffu32 } else { WAVE }
+            big.write_at(o, ink)
+            big.write_at(o + 1, ink)
+            big.write_at(o + BIG_W.to_u64(), ink)
+            big.write_at(o + BIG_W.to_u64() + 1, ink)
         }
     }
 }
@@ -130,7 +212,7 @@ pub fn compose_screen(w: World, p: std.ffi.MutPtr<u8>, big: std.ffi.MutPtr<u32>,
     let k = BIG_W.to_u64() / gw
     for y in 0..gh {
         for x in 0..gw {
-            let v: u32 = if p.read_at((y * gw + x) * 4) != 0 { 0xffffffffu32 } else { 0xff000000u32 }
+            let v: u32 = 0xff000000u32 | p.read_at((y * gw + x) * 4).to_u32() * 0x010101u32
             for dy in 0..k {
                 let at = (y * k + dy) * BIG_W.to_u64() + x * k
                 for dx in 0..k { big.write_at(at + dx, v) }

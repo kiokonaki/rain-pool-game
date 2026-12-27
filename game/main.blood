@@ -80,6 +80,7 @@ pub fn read_info(state_addr: u32, idx: u32) -> u32 {
             11 => std.f32.floor(w.bones_x).to_u32()
             12 => std.f32.floor(w.bones_y).to_u32()
             13 => w.bones_ms
+            14 => std.f32.floor(w.run_time * 1000.0).to_u32()
             _ => 0
         }
     }
@@ -164,6 +165,18 @@ pub fn set_bones(state_addr: u32, x: u32, y: u32, ms: u32) {
         let w = st.read()
         if w.magic != 0x52504c31u32 { w = fresh() }
         leave_bones(mut w, x.to_f32(), y.to_f32(), ms)
+        st.write(move w)
+    }
+}
+
+/// Where your best run was at this moment of this one: 0 no ghost, 1 swimming, 2 it sank here.
+@export("set_ghost")
+pub fn set_ghost(state_addr: u32, state: u32, x: f32, y: f32) {
+    provide { std.Unsafe } {
+        let st = std.ffi.MutPtr.from_raw<World>(state_addr.to_u64())
+        let w = st.read()
+        if w.magic != 0x52504c31u32 { return }
+        move_ghost(mut w, state, x, y)
         st.write(move w)
     }
 }

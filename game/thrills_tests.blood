@@ -1,0 +1,80 @@
+namespace game
+
+fn pool() -> World {
+    let w = fresh()
+    new_run(mut w)
+    go_mode(mut w, MODE_PLAY)
+    w.run_time = 5.0
+    w.spawn_acc = -100.0
+    w.enemy_t = 100.0
+    w
+}
+
+test "a rising enemy stays put and cannot hurt or be hurt, then wakes" {
+    let w = pool()
+    spawn_enemy_kind(mut w, KIND_HUNTER)
+    w.enemies[0].x = w.fish.x
+    w.enemies[0].y = w.fish.y
+    for i in 0..28u32 { step(mut w, STILL) }
+    drop_hits_enemies(mut w, w.enemies[0].x, w.enemies[0].y, 1)
+    assert w.dead == 0 && w.enemies[0].dead == 0
+    assert w.enemies[0].x == w.fish.x && w.enemies[0].age < 0.0
+    for i in 0..10u32 { step(mut w, STILL) }
+    assert w.enemies[0].age > 0.0 && w.enemies[0].x != w.fish.x
+}
+
+test "a sharp turn sprays once, a straight swim never" {
+    let w = pool()
+    for i in 0..20u32 { step(mut w, Input { dt: 0.02, bits: 2, x: 0.0, y: 0.0 }) }
+    assert w.turn_t > 90.0
+    for i in 0..5u32 { step(mut w, Input { dt: 0.02, bits: 1, x: 0.0, y: 0.0 }) }
+    assert w.turn_t < 0.11 && w.turn_a.abs() < 0.01
+}
+
+test "hitting the edge slaps once until you leave it" {
+    let w = pool()
+    for i in 0..90u32 { step(mut w, Input { dt: 0.02, bits: 1, x: 0.0, y: 0.0 }) }
+    assert w.slap_side == 0 && w.slap_x < 6.0
+    assert w.slap_t > 0.5 && w.slap_t < 90.0
+}
+
+test "a pointer at the edge slaps it too, a gentle arrival does not" {
+    let fast = pool()
+    for i in 0..90u32 { step(mut fast, Input { dt: 0.02, bits: 32, x: 0.0, y: 148.0 }) }
+    assert fast.slap_t < 90.0
+    let slow = pool()
+    slow.fish.x = 9.0
+    for i in 0..90u32 { step(mut slow, Input { dt: 0.02, bits: 32, x: 0.0, y: 148.0 }) }
+    assert slow.slap_t > 90.0
+}
+
+test "the heart beats only near an enemy, and faster up close" {
+    let beats: [u32; 3] = [0; 3]
+    let away: [f32; 3] = [80.0, 45.0, 20.0]
+    for k in 0..3u64 {
+        let w = pool()
+        let e = empty_enemy()
+        e.active = 1
+        e.age = 2.0
+        e.x = w.fish.x + away[k]
+        e.y = w.fish.y
+        w.enemies[0] = e
+        for i in 0..200u32 {
+            tick_beat(mut w, 0.02)
+            if w.beat == 0.0 { beats[k] = beats[k] + 1 }
+        }
+    }
+    assert beats[0] == 0 && beats[1] > 2 && beats[2] > beats[1] * 2
+}
+
+test "the ghost goes under when the best run ends" {
+    let w = pool()
+    move_ghost(mut w, 1, 50.0, 60.0)
+    step(mut w, STILL)
+    assert w.ghost_t == 0.0
+    move_ghost(mut w, 2, 50.0, 60.0)
+    step(mut w, STILL)
+    assert w.ghost_t > 0.0
+    new_run(mut w)
+    assert w.ghost == 0
+}

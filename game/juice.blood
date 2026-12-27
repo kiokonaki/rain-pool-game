@@ -232,7 +232,7 @@ pub fn clear_around(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     }
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
-        if e.active == 0 || e.dead != 0 { continue }
+        if e.active == 0 || e.dead != 0 || e.age < 0.0 { continue }
         if e.kind == KIND_EEL {
             for j in 0..w.eel_segs_len.to_u64() { clear_disc(p, gw, gh, w.eel_segs[j].x, w.eel_segs[j].y, 5.0) }
         } else if e.kind == KIND_SCHOOL {

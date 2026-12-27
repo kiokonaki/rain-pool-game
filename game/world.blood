@@ -30,7 +30,14 @@ pub fn new_run(mut w: World) {
     w.target_y = w.fish.y
     w.spawn_acc = 0.4
     w.wake_acc = 0.0
-    w.enemy_t = 5.0
+    w.enemy_t = 5.0 - RISE // it rises, then breaks the surface at 5 s
+    w.turn_t = 99.0
+    w.slap_t = 99.0
+    w.slap_ready = 1
+    w.slap_pace = 0.0
+    w.beat = 1.0
+    w.ghost = 0
+    w.ghost_t = 0.0
     w.has_token = 0
     for i in 0..MAX_DROPS { w.drops[i].active = 0 }
     for i in 0..MAX_SPLASHES { w.splashes[i].active = 0 }
@@ -251,6 +258,7 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
                 wy = ty
             }
         }
+        tick_turn(mut w, wx, wy, dt)
         let k = std.f32.min(1.0, dt * 9.0)
         w.fish.vx = w.fish.vx + (wx - w.fish.vx) * k
         w.fish.vy = w.fish.vy + (wy - w.fish.vy) * k
@@ -263,6 +271,9 @@ pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
             w.fish.ang = w.fish.ang + da * std.f32.min(1.0, dt * 10.0)
         }
         tick_jelly(mut w, sp, dt)
+        tick_slap(mut w, dt)
+        tick_beat(mut w, dt)
+        if w.ghost == 2 { w.ghost_t = w.ghost_t + dt }
         if sp > 25.0 { w.wake_acc = w.wake_acc + dt }
         if w.wake_acc > 0.2 {
             w.wake_acc = 0.0
