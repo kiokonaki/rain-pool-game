@@ -22,7 +22,7 @@ struct IntroDrop {
     x: f32
     y: f32
     len: f32
-    slant: f32 // the wind it fell in
+    slant: f32
     hero: bool
 }
 
@@ -50,21 +50,20 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
     b + (a - b) * h - k * h * (1.0 - h)
 }
 
-/// How the figure holds itself at a moment. Nothing here repeats: it is all smooth chance.
 @derive(Copy, Eq)
 struct Stance {
-    s: f32 // the body's turn
+    s: f32
     c: f32
-    hs: f32 // the head's own turn, a little ahead of the body or behind it
+    hs: f32
     hc: f32
     nod: f32
-    chest: f32 // how full of air
+    chest: f32
     bob: f32
-    shut: bool // a blink
+    shut: bool
 }
 
 fn stance(t: f32) -> Stance {
-    let yaw = std.f32.TAU * t / LOOP_DUR + 0.55 * wave(3, 1, t * 0.21) // it lingers, and catches up
+    let yaw = std.f32.TAU * t / LOOP_DUR + 0.55 * wave(3, 1, t * 0.21)
     let look = yaw + 0.55 * wave(3, 2, t * 0.33)
     let i = std.f32.floor(t / 3.1).to_i32()
     let at = t - 3.1 * i.to_f32() - 0.4 - 2.2 * pick(i, 3)
@@ -77,7 +76,6 @@ fn stance(t: f32) -> Stance {
     }
 }
 
-/// (x, z) are the body's own axes, (hx, hz) the head's.
 fn body_sdf(x: f32, y: f32, z: f32, hx: f32, hz: f32, chest: f32) -> f32 {
     let head = ellipsoid(hx, y, hz, 0.0, 113.0, 0.0, 10.0, 13.0, 11.0)
     let ears = ellipsoid(hx.abs(), y, hz, 9.8, 114.0, 0.5, 2.0, 3.5, 2.5)
@@ -140,7 +138,7 @@ fn drop_period(i: i32) -> f32 {
 
 fn intro_drop(i: i32, k: i32) -> IntroDrop {
     let period = drop_period(i)
-    let kk = (k + 5000) % 5000 // it rains for hours before a drop falls twice
+    let kk = (k + 5000) % 5000
     let seed = i * 7919 + kk * 104729
     let phase = hash_u32(i * 31 + 5) * period
     let iw = INTRO_W.to_f32()
@@ -213,7 +211,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
     clear_buf(p, gw, gh)
     let now = stance(t)
 
-    // Figure ray-march -> channel 0 (on) & channel 1 (fig mask)
     for y in 96..WATERLINE {
         for x in 30..103i32 {
             let lit = figure_as(x.to_f32() + 0.5, y.to_f32() + 0.5, now)
@@ -224,7 +221,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
             }
         }
     }
-    // Figure halo (1px dilation of channel 1 -> channel 2)
     for y in 94..(WATERLINE + 1) {
         for x in 28..105i32 {
             let h: u8 = 0
@@ -244,7 +240,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         }
     }
 
-    // water swells, one every three seconds or so
     let last = std.f32.floor(t / 3.0).to_i32()
     for j in (last - 3)..=last {
         let age = (t - 3.0 * j.to_f32() - 1.8 * pick(j, 1)) / (SWELL_LIFE * (0.75 + 0.35 * pick(j, 2)))
@@ -255,7 +250,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         }
     }
 
-    // 16 slanted raindrops + ripples
     for i in 0..INTRO_DROPS {
         let dp = intro_drop(i, 0)
         let k = std.f32.floor((t + dp.phase) / dp.period).to_i32()
@@ -293,7 +287,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         }
     }
 
-    // 9 twinkling stars
     for i in 0..INTRO_STARS {
         let sp = star_period(i)
         let ph = star_phase(i)
@@ -318,7 +311,6 @@ pub fn draw_intro(p: std.ffi.MutPtr<u8>, t: f32) needs { std.Unsafe } {
         }
     }
 
-    // Bottom shimmer rows (y=172, 177)
     let ys: [i32; 2] = [172, 177]
     for row in 0..2u64 {
         let dir: i32 = if (row % 2) != 0 { -1 } else { 1 }
@@ -339,7 +331,6 @@ pub fn draw_zoom(p: std.ffi.MutPtr<u8>, intro_t: f32, mode_t: f32) needs { std.U
     let gw = INTRO_W.to_u64()
     let gh = INTRO_H.to_u64()
     draw_intro(p, intro_t)
-    // Copy channel 0 -> channel 1 (src), clear channel 0
     let total = gw * gh
     for i in 0..total {
         let o = i * 4

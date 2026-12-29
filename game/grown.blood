@@ -1,12 +1,9 @@
 namespace game
 
-// The eleventh eater has no drawing of its own: its body grows from its seed, by rules. Always a round
-// mouth in the middle and at least four limbs, so it never comes out as a fish.
 
-/// Its proportions: the mouth's kind (0 ring, 1 petals, 2 star), two-sided or round, and what its limbs end in.
 fn mouth_kind(l: Life) -> i32 { (l.a * 2.99).to_i32() }
 fn two_sided(l: Life) -> bool { l.b > 0.5 }
-fn tip_kind(l: Life) -> i32 { (l.c * 3.99).to_i32() } // 0 thin, 1 claw, 2 fork, 3 paddle
+fn tip_kind(l: Life) -> i32 { (l.c * 3.99).to_i32() }
 
 pub fn grown_limbs(l: Life) -> u64 {
     let n = std.num.min(8i32, 4 + (l.e * 3.99).to_i32() + l.age.to_i32())
@@ -21,9 +18,8 @@ fn root(i: u64, l: Life) -> f32 {
     std.f32.HALF_PI + side * (0.45 + (i / 2).to_f32() / std.f32.max(1.0, count * 0.5 - 1.0) * (1.4 + 0.6 * l.part[7]))
 }
 
-/// In: the limbs unroll like ferns, one after another. Out: they all sweep back at once, twice, and it is gone.
 pub fn grown_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
-    let twin = if two_sided(l) { i / 2 } else { i } // a pair is alike
+    let twin = if two_sided(l) { i / 2 } else { i }
     let one = l.part[twin]
     let side: f32 = if two_sided(l) && i % 2 == 1 { -1.0 } else { 1.0 }
     let u = n.to_f32() / 7.0
@@ -36,7 +32,6 @@ pub fn grown_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
     let a = root(i, l)
     let x = std.f32.cos(a) * 0.42
     let y = std.f32.sin(a) * 0.42
-    // walk along the limb: each piece turns a little more than the one before
     let steps = n.to_i32()
     let h = a
     for k in 0..steps {
@@ -49,7 +44,6 @@ pub fn grown_at(i: u64, n: u64, t: f32, g: f32, l: Life) -> Want {
     Want { u: x, v: y, half: (0.09 + 0.1 * l.part[3]) * (1.0 - 0.7 * u) * std.f32.min(1.0, 0.3 + out) }
 }
 
-/// What a limb ends in: a claw that snaps, a fork, or a paddle.
 fn draw_tip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, a: Joint, b: Joint, i: u64, o: Pose, t: f32) needs { std.Unsafe } {
     let kind = tip_kind(l)
     if kind == 0 { return }
@@ -68,7 +62,6 @@ fn draw_tip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, a: Joint, b: Joint
     }
 }
 
-/// The head: a lobed disc round the mouth, with eyes on the rim that watch the fish.
 pub fn sprout(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let r = std.f32.hypot(u, v)
     if r > 0.95 { return false }
@@ -89,6 +82,6 @@ pub fn sprout(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let hole = 0.4 * g
     let many = 5.0 + std.f32.floor(l.part[3] * 5.99)
     if kind == 2 { hole = 0.42 * g * (0.55 + 0.45 * std.f32.cos(a * 5.0 + t)) }
-    if g < 0.12 { return !(r < 0.27 && r > 0.05 && teeth(a, many) > 0.8) } // shut, it puckers
+    if g < 0.12 { return !(r < 0.27 && r > 0.05 && teeth(a, many) > 0.8) }
     r > hole - (if kind == 2 { 0.0 } else { 0.18 * teeth(a - t * 0.8, many) })
 }

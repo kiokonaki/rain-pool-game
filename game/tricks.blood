@@ -1,15 +1,12 @@
 namespace game
 
-// The fourth batch of game feel: riding waves, the rain falling back up, jaws, the plume, cut rings,
-// the puffer let go, and the last breath. Nothing here moves a hitbox or the score clock.
 
 pub const REWIND: f32 = 0.8
 pub const BEAD_LANDS: f32 = 0.82
 
-/// How high the wave of a big drop lifts what floats here, 0 to 1.
 pub fn lift(w: World, x: f32, y: f32) -> f32 {
     let most: f32 = 0.0
-    if w.arrive_t < ARRIVE + 1.2 { return most } // the wave you arrive with
+    if w.arrive_t < ARRIVE + 1.2 { return most }
     for i in 0..MAX_SPLASHES {
         let s = w.splashes[i]
         if s.active == 0 || s.big == 0 { continue }
@@ -19,7 +16,6 @@ pub fn lift(w: World, x: f32, y: f32) -> f32 {
     if most < 0.08 { 0.0 } else { most }
 }
 
-/// The shadows, left on the water, of what a wave has lifted.
 pub fn draw_shadows(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let k = lift(w, w.fish.x, w.fish.y)
     if k > 0.0 && w.dead == 0 && w.arrive_t >= ARRIVE {
@@ -41,7 +37,6 @@ pub fn add_plume(mut w: World, x: f32, y: f32) {
     w.plumes[at] = Spot { x: x, y: y, t: 0.0, kind: 0, look: 0, seed: 0, body: 0, age: 0 }
 }
 
-/// Runs on pond time: the plumes, the rings you cut, and the sigh of the last bubble.
 pub fn tick_tricks(mut w: World, dt: f32) {
     for i in 0..2u64 {
         let was = w.plumes[i].t
@@ -67,21 +62,17 @@ pub fn tick_tricks(mut w: World, dt: f32) {
 
 fn splash_life(s: Splash) -> f32 { if s.big != 0 { 1.2 } else { 0.8 } }
 
-/// How uneven a ring still is: it leaves the drop ragged, and rounds off.
 pub fn wobble(age: f32) -> f32 { 0.03 + 0.19 * std.f32.exp(-age * 3.4) }
 
-/// How wide the first ring of a splash is now.
 fn splash_radius(s: Splash) -> f32 { 1.0 + (if s.big != 0 { 22.0 } else { 13.0 }) * ease_out(s.age / splash_life(s)) }
 
-/// A ring you swam through. Straight across, its two ends curl alike. A grazing cut drags one end
-/// along with you into a long hook. The beads fly off the way you went.
 pub fn draw_cut(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.Unsafe } {
     let u = s.age / splash_life(s)
     if u >= 1.0 { return }
     let own = s.seed.to_i32() + (s.cut_a * 50.0).to_i32()
     let r = splash_radius(s)
     let q = s.age - s.cut_t
-    let graze = std.f32.sin(s.cut_way - s.cut_a) // -1 or 1 along the ring, 0 straight through it
+    let graze = std.f32.sin(s.cut_way - s.cut_a)
     let gap = 0.12 + (0.4 + 0.25 * pick(own, 1)) * ease_out(q / 0.18)
     let n = (r * 14.0).to_i32()
     for i in 0..n {
@@ -97,7 +88,6 @@ pub fn draw_cut(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.
         let drag = std.f32.max(0.0, v * graze)
         let long = 6.0 + 11.0 * drag + 3.0 * pick(own, side + 3)
         let turn = 0.3 - 0.17 * drag + 0.1 * pick(own, side + 5)
-        // the thread snaps back into the water like a spring
         let left = 1.0 - ease_out((q - 0.1) / (0.3 + 0.2 * drag))
         let x = s.x + k * std.f32.cos(h)
         let y = s.y + k * std.f32.sin(h)
@@ -120,8 +110,6 @@ pub fn draw_cut(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.
     }
 }
 
-/// A drop that killed: a column of water shoots up, sways, necks and breaks. The head always falls
-/// back at the same moment, for the sound hangs on it; how many beads break off before it is chance.
 pub fn draw_plumes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for j in 0..2u64 {
         let m = w.plumes[j]
@@ -149,7 +137,6 @@ pub fn draw_plumes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
                 }
             }
         }
-        // small beads that break off on the way up, and land first
         for i in 0..(1 + (pick(own, 5) * 2.99).to_i32()) {
             let h = pick(own, i + 10)
             let from = 0.2 + 0.08 * i.to_f32()
@@ -163,7 +150,6 @@ pub fn draw_plumes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
         if d > 0.28 && d < BEAD_LANDS {
             let q = std.f32.max(0.0, (d - 0.42) / 0.4)
             let z = if d < 0.42 { tall + 5.0 * std.f32.sin((d - 0.28) / 0.14 * std.f32.HALF_PI) } else { (tall + 5.0) * (1.0 - q * q) }
-            // it wobbles from tall to wide, like any big drop
             let fat = 1.0 + 0.3 * std.f32.sin((d - 0.28) * 34.0) * std.f32.exp(-(d - 0.28) * 3.0)
             let x = m.x + lean * (1.0 - q)
             for a in -4..=4i32 {
@@ -181,16 +167,14 @@ pub fn draw_plumes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     }
 }
 
-/// The hunter's bite at the end of a lunge: how open the mouth is in pixels; under zero, no bite.
 pub fn bite(e: Enemy) -> f32 {
     if e.dead != 0 || e.kind != KIND_HUNTER { return -1.0 }
-    if e.state == STATE_LUNGE && e.st > 0.45 { return if e.st < 0.75 { 15.0 * std.f32.max(0.0, 1.0 - (e.st - 0.45) / 0.05) } else { -1.0 } } // it got you: it stays in this state
+    if e.state == STATE_LUNGE && e.st > 0.45 { return if e.st < 0.75 { 15.0 * std.f32.max(0.0, 1.0 - (e.st - 0.45) / 0.05) } else { -1.0 } }
     if e.state == STATE_LUNGE && e.st > 0.27 { return 15.0 * ease_out((e.st - 0.27) / 0.18) }
     if e.state == STATE_REST && e.st < 0.3 { return 15.0 * std.f32.max(0.0, 1.0 - e.st / 0.05) }
     -1.0
 }
 
-/// Every hunter has its own teeth. The lower jaw is looser: it opens late and springs back after the snap.
 pub fn draw_jaws(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.Unsafe } {
     let g = bite(e)
     if g < 0.0 { return }
@@ -225,7 +209,7 @@ pub fn draw_jaws(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.
     }
     if e.state != STATE_REST || e.st > 0.25 { return }
     let n = 3 + (pick(own, 33) * 4.0).to_i32()
-    for i in 0..n { // the snap
+    for i in 0..n {
         let h = pick(own + (e.x * 5.0).to_i32(), i)
         let a = e.ang + (i.to_f32() - 0.5 * (n - 1).to_f32()) * 0.36 + (h - 0.5) * 0.3
         let r = 18.0 + e.st * (30.0 + 40.0 * h)
@@ -234,7 +218,6 @@ pub fn draw_jaws(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.
     }
 }
 
-/// Seconds since a puffer began to let its air out; under zero when it is not doing so.
 pub fn letting_go(e: Enemy) -> f32 {
     if e.dead != 0 || e.kind != KIND_PUFFER { return -1.0 }
     if e.state == STATE_PUFF { return e.st - 1.1 }
@@ -248,7 +231,6 @@ pub fn let_go_spin(e: Enemy, d: f32) -> f32 {
     way * (2.0 + 2.0 * (pick(own, 2) * 1.99).to_i32().to_f32()) * std.f32.PI * ease_out(d / (0.4 + 0.2 * pick(own, 3)))
 }
 
-/// Air out of a balloon: each puff leaves on its own beat, big or small, and wanders off.
 pub fn draw_let_go(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.Unsafe } {
     let d = letting_go(e)
     let own = enemy_seed(e) + (e.x * 3.0).to_i32()
@@ -275,8 +257,6 @@ pub fn draw_let_go(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { st
 
 pub const BREATH_END: f32 = 1.45
 
-/// The last bubble. It keeps the way you were going, wobbles as it climbs, and the tiny fish inside kicks
-/// against its skin, until it bursts into as many pieces as it likes.
 pub fn draw_breath(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let d = w.dead_t - 0.15
     if d < 0.0 { return }
@@ -287,9 +267,9 @@ pub fn draw_breath(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     let y = std.f32.max(14.0, w.fish.y - 6.0 - 32.0 * u - 3.0 * u * wave(own, 6, u * 4.0))
     let q = (w.dead_t - BREATH_END) / 0.3
     if q >= 1.0 { return }
-    let kick = std.f32.max(0.0, wave(own, 7, w.dead_t * 7.0)) // now and then it kicks
+    let kick = std.f32.max(0.0, wave(own, 7, w.dead_t * 7.0))
     let soft = 0.4 + 0.6 * std.f32.exp(-d * 5.0) + kick
-    if q >= 0.0 { // the skin breaks
+    if q >= 0.0 {
         let n = 3 + (pick(own, 8) * 4.0).to_i32()
         for i in 0..72i32 {
             let a = i.to_f32() / 72.0 * std.f32.TAU
@@ -319,7 +299,6 @@ pub fn draw_breath(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     draw_fish(p, gw, gh, f, 1.0, 0.78, 1.0)
 }
 
-/// Play again: your death runs backwards. Splashes close, you rise, and the rain falls back up.
 pub fn draw_rewind(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if w.arrive_t >= 0.0 { return }
     for i in 0..9i32 {

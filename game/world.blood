@@ -32,7 +32,7 @@ pub fn new_run(mut w: World) {
     w.target_y = w.fish.y
     w.spawn_acc = 0.4
     w.wake_acc = 0.0
-    w.enemy_t = 5.0 - RISE // it rises, then breaks the surface at 5 s
+    w.enemy_t = 5.0 - RISE
     w.turn_t = 99.0
     w.slap_t = 99.0
     w.slap_ready = 1
@@ -74,7 +74,6 @@ pub fn add_wake(mut w: World, x: f32, y: f32) {
     w.wakes[0] = Wake { active: 1, x: x, y: y, age: 0.0 }
 }
 
-/// (x, y) is what hit you.
 pub fn die(mut w: World, x: f32, y: f32) {
     if w.dead != 0 { return }
     w.dead = 1
@@ -191,7 +190,7 @@ pub fn handle_press(mut w: World, px: f32, py: f32) {
 }
 
 pub fn handle_key(mut w: World, code: u32) {
-    w.sfx_count = 0 // the page already played the last tick's sounds; it reads these right after the key
+    w.sfx_count = 0
     if code == 6 {
         w.muted = if w.muted == 0 { 1 } else { 0 }
         return
@@ -221,7 +220,6 @@ pub fn handle_key(mut w: World, code: u32) {
     }
 }
 
-/// dt is pond time, which a near miss slows; real is the time the score counts.
 pub fn update_run(mut w: World, inp: Input, dt: f32, real: f32) {
     let wf = W.to_f32()
     let hf = H.to_f32()

@@ -1,6 +1,3 @@
-// The high-score API: /api/start hands out a signed run token, /api/score accepts a score
-// no longer than the real time since that token, once per token; /api/scores is the top 10.
-// Stored in Workers KV: one key holds the top 10, used tokens are keys that expire.
 const enc = new TextEncoder();
 const MAX_MS = 2 * 60 * 60 * 1000;
 const SLACK_MS = 2000;
@@ -16,7 +13,6 @@ export async function makeToken(secret, now) {
   return `${body}.${await sign(secret, body)}`;
 }
 
-/** The error for a submission, or null when it is acceptable. */
 export async function checkScore(secret, { token, initials, ms }, now) {
   if (typeof initials !== "string" || !/^[A-Z]{3}$/.test(initials)) return "bad initials";
   if (!Number.isInteger(ms) || ms < 0 || ms > MAX_MS) return "bad score";
@@ -28,8 +24,6 @@ export async function checkScore(secret, { token, initials, ms }, now) {
   return null;
 }
 
-// ponytail: read-modify-write on one KV key, so two scores landing in the same instant can drop
-// one; fine for a small board, move to D1 or a Durable Object if traffic grows.
 const top = async (kv) => (await kv.get("top", "json")) || [];
 const json = (data, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
 

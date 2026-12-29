@@ -1,32 +1,26 @@
 namespace game
 
-// What makes every meal different. Nothing the eaters do is a fixed clip: each meal has a seed, and
-// from it come the timing, the way it leans and wanders, and the parts of its body. On top of that it
-// senses the pond as it is now: the fish, and the drops that land near. Only the bite never moves,
-// for the sound and the wave hang on it.
 
-/// One eater's own nature (the same all through its meal), and what it notices at this moment.
-/// Its body is its own for a whole run: when it comes back it is the same one, but older.
 @derive(Copy, Eq)
 pub struct Life {
     seed: i32
     body: i32
     age: u32
     mood: u32
-    kind: u32 // what it eats
-    way: f32 // 1, or -1 for its mirror image
-    a: f32 // four rolls of the dice, 0 to 1
+    kind: u32
+    way: f32
+    a: f32
     b: f32
     c: f32
     e: f32
-    part: [f32; 8] // one for each arm, jaw, foot or fish
-    gx: f32 // which way the fish is, 0 when far
+    part: [f32; 8]
+    gx: f32
     gy: f32
-    near: f32 // how close the fish is, 0 to 1
-    fx: f32 // pushed away by a drop
+    near: f32
+    fx: f32
     fy: f32
-    start: f32 // startled by it, 0 to 1
-    hx: f32 // which way its loose parts trail
+    start: f32
+    hx: f32
     hy: f32
 }
 
@@ -44,7 +38,6 @@ pub fn life(m: Spot) -> Life {
     }
 }
 
-/// The same eater, aware of the pond.
 pub fn sense(w: World, m: Spot) -> Life {
     let l = life(m)
     let dx = w.fish.x - m.x
@@ -70,7 +63,6 @@ pub fn sense(w: World, m: Spot) -> Life {
     l
 }
 
-/// Smooth randomness, -1 to 1: heights rolled at whole numbers, joined by soft curves.
 pub fn drift(l: Life, k: i32, x: f32) -> f32 {
     let i = std.f32.floor(x)
     let f = x - i
@@ -79,14 +71,12 @@ pub fn drift(l: Life, k: i32, x: f32) -> f32 {
     (from + (pick(l.seed, n + 1) - from) * f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0
 }
 
-/// Its own sense of time: from real seconds since it stirred to the seconds the acts are written in.
-/// It hurries here and lingers there, chews for as long as it likes, but always bites at BITE.
 pub fn clock(l: Life, real: f32) -> f32 {
     if real < BITE {
         let x = real / BITE * std.f32.PI
         return real + 0.17 * (pick(l.seed, 41) * 2.0 - 1.0) * std.f32.sin(x) + 0.07 * (pick(l.seed, 42) * 2.0 - 1.0) * std.f32.sin(x * 2.0)
     }
-    let q = std.f32.max(0.0, real - BITE - 0.06) // the hit itself holds still for a blink, so you feel its weight
+    let q = std.f32.max(0.0, real - BITE - 0.06)
     let c = pick(l.seed, 43)
     let meal = 0.56 + 0.42 * (if l.mood == GREEDY { 0.4 * c } else if l.mood == LAZY { 0.8 + 0.2 * c } else { c })
     if q < meal { return BITE + q / meal * CHEWED }

@@ -1,10 +1,8 @@
 namespace game
 
-pub const DEEP: u8 = 106 // the grey of what swims under the surface
-pub const DARK: u8 = 40 // and of the eater, a step darker than the waves
+pub const DEEP: u8 = 106
+pub const DARK: u8 = 40
 
-/// Light on the water: short strokes that lie along a slow current, stretch, and give way to the fish and
-/// to every ripple. No two moments have the same current.
 fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, t: f32) needs { std.Unsafe } {
     let wf = gw.to_f32()
     let hf = gh.to_f32()
@@ -14,13 +12,13 @@ fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, t: f32) needs 
         if shine < 0.35 { continue }
         let x = std.f32.rem_euclid(hash_u32(i * 3 + 1) * wf + t * (1.5 + hash_u32(i * 7) * 3.0) + 9.0 * wave(i, 2, t * 0.12), wf)
         let y = std.f32.rem_euclid(hash_u32(i * 3 + 2) * hf + 9.0 * wave(i, 3, t * 0.12), hf)
-        let flow = 0.9 * std.f32.sin(x * 0.021 + t * 0.13) + 0.8 * std.f32.cos(y * 0.027 - t * 0.17) // which way the current runs here
+        let flow = 0.9 * std.f32.sin(x * 0.021 + t * 0.13) + 0.8 * std.f32.cos(y * 0.027 - t * 0.17)
         let half = 0.6 + 2.0 * (shine - 0.35) / 0.65
         for k in -4..=4i32 {
             let o = k.to_f32() / 4.0 * half
             let px = x + std.f32.cos(flow) * o
             let py = y + std.f32.sin(flow) * o
-            if w.mode == MODE_PLAY && w.dead == 0 { // the fish parts it
+            if w.mode == MODE_PLAY && w.dead == 0 {
                 let dx = px - w.fish.x
                 let dy = py - w.fish.y
                 let push = 13.0 * std.f32.exp(-(dx * dx + dy * dy) / 420.0) / std.f32.max(1.0, std.f32.hypot(dx, dy))
@@ -28,7 +26,7 @@ fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, t: f32) needs 
                 py = py + dy * push
             }
             let to = ripple_push(w, px, py)
-            plot_a(p, gw, gh, to.x + (to.x - px) * 0.8, to.y + (to.y - py) * 0.8, 0.55) // broken up, so none looks like a fish
+            plot_a(p, gw, gh, to.x + (to.x - px) * 0.8, to.y + (to.y - py) * 0.8, 0.55)
         }
     }
 }
@@ -36,7 +34,7 @@ fn draw_glints(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, t: f32) needs 
 fn draw_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, idx: u64, clock: f32) needs { std.Unsafe } {
     let e = w.enemies[idx]
     let alpha = std.f32.min(1.1, e.age / SPAWN_FADE)
-    let t = clock - (if e.dead != 0 { e.dead_t } else { 0.0 }) // a dead one stops swimming
+    let t = clock - (if e.dead != 0 { e.dead_t } else { 0.0 })
     let rock = if e.dead != 0 { 0.0 } else { (ripple_push(w, e.x, e.y).y - e.y) * 0.1 }
     match e.kind {
         KIND_PUFFER => draw_puffer(p, gw, gh, w, e, t, alpha)
@@ -63,7 +61,6 @@ pub fn draw_splash(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { s
         }
     }
     if s.big != 0 { draw_crown(p, gw, gh, s); return }
-    // a small drop throws one lip: three to six beads, most of them to one side, each with its own weight
     let lip = pick(own, 2) * std.f32.TAU
     let n = 3 + (pick(own, 3) * 3.99).to_i32()
     for k in 0..n {
@@ -131,7 +128,7 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
         if w.slow_t > 0.0 {
             let left = w.slow_t / SLOW_DUR
             for i in 1..4i32 {
-                let ghost = w.past[(i * 3).to_u64()] // where you really were
+                let ghost = w.past[(i * 3).to_u64()]
                 draw_fish(p, gw, gh, ghost, 0.6 * left - 0.12 * i.to_f32(), FISH_SCALE, w.jelly)
             }
             ring_px(p, gw, gh, w.fish.x, w.fish.y, 9.0 + 11.0 * ease_out(1.0 - left), 1.3 * left, 0.0, 3, false)
@@ -149,7 +146,7 @@ fn draw_run(p: std.ffi.MutPtr<u8>, w: World, t: f32) needs { std.Unsafe } {
     } else {
         draw_iris(p, gw, gh, w)
         let f = w.fish
-        let own = place_seed(f.x, f.y) // it goes down like a leaf
+        let own = place_seed(f.x, f.y)
         let way: f32 = if pick(own, 20) > 0.5 { 1.0 } else { -1.0 }
         f.ang = f.ang + way * w.dead_t * (0.5 + 0.9 * pick(own, 21)) + 0.45 * std.f32.sin(w.dead_t * (4.0 + 2.0 * pick(own, 22)))
         f.x = f.x + 3.5 * std.f32.min(1.0, w.dead_t) * std.f32.sin(w.dead_t * (3.0 + 2.0 * pick(own, 23)) * way)

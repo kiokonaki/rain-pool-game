@@ -43,8 +43,6 @@ pub fn tick(state_addr: u32, pix_addr: u32, dt_ms: u32, bits: u32, x: u32, y: u3
     }
 }
 
-/// The finished 540x720 screen, from the grid the last tick painted. `water_addr` is the page's
-/// zeroed `water_bytes` for the waves; 0 leaves them out.
 @export("compose")
 pub fn compose(state_addr: u32, pix_addr: u32, big_addr: u32, water_addr: u32) {
     provide { std.Unsafe } {
@@ -160,7 +158,6 @@ pub fn set_board(state_addr: u32, idx: u32, packed: u32, ms: u32) {
     }
 }
 
-/// Puts back the skeleton the page remembered from the last visit.
 @export("set_bones")
 pub fn set_bones(state_addr: u32, x: u32, y: u32, ms: u32) {
     provide { std.Unsafe } {
@@ -172,7 +169,6 @@ pub fn set_bones(state_addr: u32, x: u32, y: u32, ms: u32) {
     }
 }
 
-/// Where your best run was at this moment of this one: 0 no ghost, 1 swimming, 2 it sank here.
 @export("set_ghost")
 pub fn set_ghost(state_addr: u32, state: u32, x: f32, y: f32) {
     provide { std.Unsafe } {

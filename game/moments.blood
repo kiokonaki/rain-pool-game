@@ -1,13 +1,10 @@
 namespace game
 
-// Moments: the arrival, the record, crashes, the bones and the board. Like juice.blood,
-// nothing here moves a hitbox or slows the score clock.
 
 pub const ARRIVE: f32 = 0.5
 pub const HOLD_DUR: f32 = 0.16
 pub const LUNGE_REACH: i32 = 64
 
-/// After a death, that death first runs backwards. A run opens with one big drop; the clock starts when it lands and you come out of it.
 pub fn start_run(mut w: World) {
     let again = w.mode == MODE_BOARD && w.bones_ms != 0 && w.last_ms != 0
     new_run(mut w)
@@ -16,7 +13,6 @@ pub fn start_run(mut w: World) {
     if again { w.mode_t = FADE_IN }
 }
 
-/// True while the opening drop is still falling.
 pub fn arriving(mut w: World, inp: Input, dt: f32) -> bool {
     if w.arrive_t >= 99.0 { return false }
     w.arrive_t = w.arrive_t + dt
@@ -47,7 +43,6 @@ pub fn draw_arrival(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     }
 }
 
-/// The new fish grows out of the splash, spinning once: (size, extra turn).
 pub fn arrival_pose(w: World) -> (f32, f32) {
     let u = (w.arrive_t - ARRIVE) / 0.45
     if u >= 1.0 { return (1.0, 0.0) }
@@ -57,18 +52,14 @@ pub fn arrival_pose(w: World) -> (f32, f32) {
 
 pub fn has_record(w: World) -> bool { w.board_len != 255 && w.board_len > 0 }
 
-/// Seconds since you passed the best time; under zero before that.
 pub fn since_record(w: World) -> f32 {
     if has_record(w) { w.run_time - w.board[0].ms.to_f32() / 1000.0 } else { -99.0 }
 }
 
-/// A heavy ring in three thin lines.
 fn heavy_ring(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, r: f32, alpha: f32) needs { std.Unsafe } {
     for k in 0..3i32 { ring_px(p, gw, gh, x, y, std.f32.max(0.5, r - 0.8 * k.to_f32()), alpha, 0.0, 3, false) }
 }
 
-/// The best time, top right, until you beat it: then its digits come loose one by one, swing down like
-/// leaves and land where they like.
 pub fn draw_record(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if !has_record(w) { return }
     let d = since_record(w)
@@ -111,7 +102,6 @@ pub fn draw_record(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     }
 }
 
-/// One digit, tilted, around its middle.
 fn leaf(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, ch: u8, x: f32, y: f32, tilt: f32, k: f32) needs { std.Unsafe } {
     let g = glyph_bits(ch)
     let c = std.f32.cos(tilt)
@@ -145,7 +135,6 @@ fn wipe_box(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x0: i32, y0: i32, x1: i32, 
     }
 }
 
-/// Your time, top left. It jumps on every ten, and turns white for good once it is the best.
 pub fn draw_clock(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let ms = std.f32.floor(w.run_time * 1000.0).to_u32()
     let best = since_record(w)
@@ -158,7 +147,6 @@ pub fn draw_clock(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     if best > 0.5 || (best * 12.0).to_i32() % 2 == 1 { flip_box(p, gw, 1, 1, wide, 5 + 5 * k) }
 }
 
-/// Two enemies met: the pond holds for a blink, then one heavy ring rolls out.
 pub fn crash(mut w: World, x: f32, y: f32, along: f32) {
     if w.dead != 0 { return }
     w.crash_x = x
@@ -168,7 +156,6 @@ pub fn crash(mut w: World, x: f32, y: f32, along: f32) {
     w.hold_t = HOLD_DUR
 }
 
-/// The rays of a crash run along the line the two met on. The ring starts squeezed and springs round.
 pub fn draw_crash(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let own = place_seed(w.crash_x, w.crash_y)
     if w.hold_t > 0.0 {
@@ -198,14 +185,12 @@ pub fn draw_crash(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     }
 }
 
-/// Where a hunter will strike if it lunges now.
 pub fn lunge_aim(w: World, e: Enemy) -> f32 {
     let f = w.fish
     let d = std.f32.max(0.5, std.f32.hypot(f.x - e.x, f.y - e.y))
     std.f32.atan2(f.y + f.vy * d / 130.0 - e.y, f.x + f.vx * d / 130.0 - e.x)
 }
 
-/// Before the lunge a dotted line runs along the strike; after it, a cut closes in the water.
 pub fn draw_strikes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for j in 0..MAX_ENEMIES {
         let e = w.enemies[j]
@@ -237,15 +222,12 @@ pub fn draw_strikes(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     }
 }
 
-/// Where you sank last time, and how long you had lasted.
 pub fn leave_bones(mut w: World, x: f32, y: f32, ms: u32) {
     w.bones_ms = ms
     w.bones_x = std.f32.clamp(x, 16.0, W.to_f32() - 16.0)
     w.bones_y = std.f32.clamp(y, 30.0, H.to_f32() - 24.0)
 }
 
-/// The last fish, a loose chain on the floor of the pond. Its skull is caught; spine and tail follow the
-/// current and every passing wave, late. Each skeleton broke in its own way, and now and then its jaw moves.
 pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if w.bones_ms == 0 || (w.mode == MODE_PLAY && w.arrive_t < 0.0) { return }
     let own = (w.bones_ms % 100000).to_i32()
@@ -253,8 +235,7 @@ pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     let a = 0.9 * (pick(own, 1) - 0.5) + 0.12 * wave(own, 2, t * 0.35)
     let c = std.f32.cos(a)
     let s = std.f32.sin(a)
-    let lost = (pick(own, 3) * 8.0).to_i32() // the rib that broke off
-    // spine, four pairs of ribs, the tail: from (u, v) to (u, v) along the fish
+    let lost = (pick(own, 3) * 8.0).to_i32()
     let bones: [[f32; 4]; 13] = [
         [-8.0, 0.0, 5.0, 0.0],
         [-4.0, -2.2, -3.0, 0.0], [-4.0, 2.2, -3.0, 0.0], [-1.5, -3.2, -0.5, 0.0], [-1.5, 3.2, -0.5, 0.0],
@@ -290,7 +271,7 @@ pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
         let q = k.to_f32() / 18.0 * std.f32.TAU
         let u = 8.0 + 3.4 * std.f32.cos(q)
         let v = 2.8 * std.f32.sin(q)
-        if gape > 0.1 && std.f32.cos(q) > 0.55 - 0.3 * gape && v.abs() < 1.6 { continue } // the mouth opens
+        if gape > 0.1 && std.f32.cos(q) > 0.55 - 0.3 * gape && v.abs() < 1.6 { continue }
         v = v * (1.0 + 0.35 * gape * std.f32.max(0.0, std.f32.cos(q)))
         plot_px(p, gw, gh, sx + u * c - v * s, sy + u * s + v * c)
     }
@@ -298,7 +279,6 @@ pub fn draw_bones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     draw_ms(p, gw, gh, w.bones_ms, w.bones_x.to_i32(), w.bones_y.to_i32() + 11, 1, 1)
 }
 
-/// When line i of the top 10 lands: worst first, yours last.
 pub fn row_lands(w: World, i: u64) -> f32 {
     let n = w.board_len.to_f32()
     if w.last_rank == i.to_u32() + 1 { 0.45 + n * 0.1 } else { 0.15 + (n - 1.0 - i.to_f32()) * 0.1 }
@@ -313,7 +293,6 @@ pub fn board_sounds(mut w: World, dt: f32) {
     }
 }
 
-/// The splash of a landing line, and how far it still shakes: (x, y).
 pub fn draw_landing(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, y: i32, d: f32, mine: bool) -> (i32, i32) needs { std.Unsafe } {
     if d < 0.6 {
         let u = ease_out(d / 0.6)
@@ -325,7 +304,6 @@ pub fn draw_landing(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, y: i32, d: f32, min
     (x, up)
 }
 
-/// Your own line: black on white.
 pub fn row_box(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, y: i32, wipe: bool) needs { std.Unsafe } {
     let mid = W.to_i32() / 2
     if wipe { wipe_box(p, gw, gh, mid - 54, y - 2, mid + 45, y + 7) } else { flip_box(p, gw, mid - 54, y - 2, mid + 45, y + 7) }

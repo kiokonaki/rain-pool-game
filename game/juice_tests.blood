@@ -26,7 +26,6 @@ test "a near miss slows the pond but never the score clock" {
     for i in 0..10u32 { step(mut w, IDLE) }
     assert w.drops[1].t < 0.06
     assert (w.run_time - 5.22).abs() < 0.001
-    // rests before it can happen again
     for i in 0..30u32 { step(mut w, IDLE) }
     assert w.slow_t == 0.0
     drop_beside(mut w, 8.0)

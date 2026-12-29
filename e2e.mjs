@@ -1,14 +1,11 @@
-// Smoke e2e against a running `npm run dev` (BASE defaults to wrangler's port): the title
-// draws, a tap dives into the pond, a run starts and gets a token, and the board API answers.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
 const BASE = process.env.BASE || "http://localhost:8787";
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 405, height: 540 } });
-// counts the sounds that really start: [offset, length] into the sheet
 await page.addInitScript(() => {
-  localStorage.setItem("rp-ghost", "60000;" + "141o".repeat(600)); // a best run that never moved
+  localStorage.setItem("rp-ghost", "60000;" + "141o".repeat(600));
   window.played = [];
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (w, o, d) { window.played.push([o, d, this.buffer.duration]); return start.call(this, w, o, d); };
@@ -26,7 +23,7 @@ try {
   const start = page.waitForResponse((r) => r.url().endsWith("/api/start"));
   await page.mouse.click(200, 300);
   assert.ok((await (await start).json()).token, "a run gets a signed token");
-  await page.waitForFunction(() => { // the ghost of the best run swims, in its own grey
+  await page.waitForFunction(() => {
     const c = document.getElementById("c"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] === 106; return n > 50;
   }, null, { timeout: 8000 });

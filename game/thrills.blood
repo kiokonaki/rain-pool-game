@@ -1,12 +1,9 @@
 namespace game
 
-// The third batch of game feel: falling drops, spray, the edge, heartbeat, things rising from the
-// deep, dizzy hunters and the ghost. Like juice.blood, nothing here moves a hitbox or the clock.
 
 pub const RISE: f32 = 0.6
 const FAR: f32 = 54.0
 
-/// A sudden change of direction throws spray where the fish was going. (wx, wy) is where it wants to go.
 pub fn tick_turn(mut w: World, wx: f32, wy: f32, dt: f32) {
     w.turn_t = w.turn_t + dt
     let sp = std.f32.hypot(w.fish.vx, w.fish.vy)
@@ -19,8 +16,6 @@ pub fn tick_turn(mut w: World, wx: f32, wy: f32, dt: f32) {
     w.turn_y = w.fish.y + std.f32.sin(w.turn_a) * 3.0
 }
 
-/// Hitting the side of the pond at speed. A pointer brakes the fish as it gets there, so the speed
-/// that counts is that of the last moments. `slap_side` is 0 left, 1 right, 2 top, 3 bottom.
 pub fn tick_slap(mut w: World, dt: f32) {
     w.slap_t = w.slap_t + dt
     let f = w.fish
@@ -42,7 +37,6 @@ pub fn tick_slap(mut w: World, dt: f32) {
     if clear { w.slap_ready = 1 }
 }
 
-/// The closer the nearest enemy, the faster the heart. `beat` is how far into this beat we are.
 pub fn tick_beat(mut w: World, dt: f32) {
     let near = FAR
     for i in 0..MAX_ENEMIES {
@@ -57,14 +51,12 @@ pub fn tick_beat(mut w: World, dt: f32) {
     if w.beat >= 1.0 { w.beat = 0.0 }
 }
 
-/// How much the heart swells the fish.
 pub fn thump(w: World) -> f32 { 1.0 + 0.3 * std.f32.exp(-w.beat * 8.0) }
 
 pub fn draw_beat(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     if w.beat < 0.5 { ring_px(p, gw, gh, w.fish.x, w.fish.y, 5.0 + 14.0 * w.beat, 1.0 - 2.0 * w.beat, 0.0, 2, false) }
 }
 
-/// Water thrown one way: a skin of it that tears into beads of all sizes. `own` is this one's seed.
 fn fan(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32, wide: f32, t: f32, own: i32) needs { std.Unsafe } {
     if t > 0.95 { return }
     let n = 11 + (pick(own, 1) * 6.99).to_i32()
@@ -76,7 +68,7 @@ fn fan(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32, wide: f3
         let life = 0.32 + 0.38 * h
         let q = i.to_f32() / (n - 1).to_f32() * 2.0 - 1.0
         let b = a + lean + wide * q + 0.16 * (pick(own, i * 3 + 6) - 0.5)
-        let push = 16.0 + 30.0 * pick(own, i * 3 + 7) + 14.0 * (1.0 - q * q) // hardest in the middle
+        let push = 16.0 + 30.0 * pick(own, i * 3 + 7) + 14.0 * (1.0 - q * q)
         let u = std.f32.min(t, life)
         let s = push * (1.0 - std.f32.exp(-u * 4.0))
         let px = x + std.f32.cos(b) * s
@@ -94,8 +86,6 @@ fn fan(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, a: f32, wide: f3
     }
 }
 
-/// The spray of a hard turn. At a wall, the water splits into two streams that climb and run apart,
-/// the longer one going the way you were going, and slide back down.
 pub fn draw_spray(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     fan(p, gw, gh, w.turn_x, w.turn_y, w.turn_a, 0.6 + 0.3 * pick(place_seed(w.turn_x, w.turn_y), 3), w.turn_t, place_seed(w.turn_x, w.turn_y))
     if w.slap_t > 0.95 { return }
@@ -128,7 +118,6 @@ pub fn draw_spray(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std
     }
 }
 
-/// The last blink of a drop's fall: a streak from the sky to its mark. Big ones fall thick.
 pub fn draw_streak(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, d: Drop) needs { std.Unsafe } {
     let u = (d.t - d.warn + 0.16) / 0.16
     if u <= 0.0 { return }
@@ -140,16 +129,13 @@ pub fn draw_streak(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, d: Drop) needs { std
     disc_px(p, gw, gh, x, y, if d.big != 0 { 3.0 } else { 1.6 }, 2.0)
 }
 
-/// It comes up on a curve, its own each time, and is always exactly where it bites once it is up.
 pub fn rise_path(e: Enemy, u: f32) -> (f32, f32) {
     let own = enemy_seed(e)
-    let far = std.f32.clamp(1.0 - u / 0.75, 0.0, 1.0) // for the last quarter it is already in place
+    let far = std.f32.clamp(1.0 - u / 0.75, 0.0, 1.0)
     let a = pick(own, 13) * std.f32.TAU + (pick(own, 14) - 0.5) * 5.0 * u
     (std.f32.cos(a) * 7.0 * far * std.f32.sqrt(far), std.f32.sin(a) * 7.0 * far * std.f32.sqrt(far))
 }
 
-/// Everything under the surface, in grey: the ghost of your best run, and enemies on their way up.
-/// It is painted first, on an empty grid, so all else covers it.
 pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     draw_eaters(p, gw, gh, w)
     if w.ghost != 0 && w.ghost_t < 0.9 {
@@ -180,7 +166,6 @@ pub fn draw_deep(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.
     for i in 0..(gw * gh) { if p.read_at(i * 4) == 1 { p.write_at(i * 4, INK_DEEP) } }
 }
 
-/// Bubbles off the shoulder of a rising enemy, the ring as it breaks the surface, and the ghost going under.
 pub fn draw_rising(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for i in 0..MAX_ENEMIES {
         let e = w.enemies[i]
@@ -216,8 +201,6 @@ pub fn draw_rising(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     }
 }
 
-/// Stars around a hunter that missed, for as long as it rests. They start bunched on the outside of its
-/// skid, spread out, lose their pace, and drop away one by one.
 pub fn draw_stars(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std.Unsafe } {
     if e.kind != KIND_HUNTER || e.dead != 0 || e.state != STATE_REST || e.st < 0.4 { return }
     let own = enemy_seed(e) + (e.ang * 40.0).to_i32()
@@ -240,17 +223,15 @@ pub fn draw_stars(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy) needs { std
     }
 }
 
-/// It skids out of a miss into a spin, one way or the other, and sways before it finds its balance.
 pub fn dizzy(e: Enemy) -> f32 {
     if e.state != STATE_REST || e.dead != 0 { return 0.0 }
     let own = enemy_seed(e) + (e.flank * 40.0).to_i32()
     let way: f32 = if pick(own, 1) > 0.5 { 1.0 } else { -1.0 }
-    let d = e.st - 0.3 // after the bite
+    let d = e.st - 0.3
     if d < 0.0 { return 0.0 }
     way * (ease_out(d / 0.5) * std.f32.TAU + 0.5 * std.f32.sin(d * 13.0) * std.f32.sin(std.f32.min(1.0, d / 0.6) * std.f32.PI))
 }
 
-/// Where the best run was at this moment: 0 no ghost, 1 swimming, 2 it sank here.
 pub fn move_ghost(mut w: World, state: u32, x: f32, y: f32) {
     if state != 0 && w.ghost != 0 && std.f32.hypot(x - w.ghost_x, y - w.ghost_y) > 0.2 {
         w.ghost_a = turn_toward(w.ghost_a, std.f32.atan2(y - w.ghost_y, x - w.ghost_x), 0.25)

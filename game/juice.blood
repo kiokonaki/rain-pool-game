@@ -1,6 +1,5 @@
 namespace game
 
-// Game feel. Nothing here moves a hitbox or the score clock.
 
 pub const SLOW_DUR: f32 = 0.5
 pub const SLOW_REST: f32 = 6.0
@@ -9,7 +8,6 @@ pub const FLASH_DUR: f32 = 0.14
 pub const GLOW_DUR: f32 = 1.5
 pub const NUMBER_DUR: f32 = 2.5
 
-/// How fast the pond runs: a near miss drops it to a fifth, then lets it go gently.
 pub fn pond_speed(w: World) -> f32 {
     if w.slow_t <= 0.0 { return 1.0 }
     0.2 + 0.8 * std.f32.clamp(1.0 - w.slow_t / 0.15, 0.0, 1.0)
@@ -22,19 +20,16 @@ pub fn near_miss(mut w: World) {
     push_sfx(mut w, SFX_STAR, 2.5, 0.0)
 }
 
-/// Seconds since the last lightning (15 s, then every 30 s), or a big number before the first.
 pub fn since_flash(w: World) -> f32 {
     if w.run_time < 15.0 { return 99.0 }
     std.f32.rem_euclid(w.run_time - 15.0, 30.0)
 }
 
-/// Seconds since the clock last passed a full ten.
 pub fn since_ten(w: World) -> f32 {
     if w.run_time < 10.0 { return 99.0 }
     std.f32.rem_euclid(w.run_time, 10.0)
 }
 
-/// Runs on real time: the score clock never slows with the pond.
 pub fn tick_clock(mut w: World, real: f32) {
     let flash = since_flash(w)
     let ten = since_ten(w)
@@ -47,7 +42,6 @@ pub fn tick_clock(mut w: World, real: f32) {
     if since_ten(w) < ten { push_sfx(mut w, SFX_STAR, 2.5, 0.0) }
 }
 
-/// The body is a spring: it stretches with speed and overshoots into a squash when it stops.
 pub fn tick_jelly(mut w: World, sp: f32, dt: f32) {
     let want = 1.0 + 0.55 * std.f32.min(1.0, sp / MAX_SPEED)
     w.jelly_v = w.jelly_v + ((want - w.jelly) * 420.0 - w.jelly_v * 12.0) * dt
@@ -65,7 +59,6 @@ pub fn tick_jelly(mut w: World, sp: f32, dt: f32) {
     }
 }
 
-/// How one ripple of a given strength moves a point.
 fn shove(s: Splash, strength: f32, x: f32, y: f32) -> Pt {
     let dx = x - s.x
     let dy = y - s.y
@@ -80,12 +73,10 @@ fn shove(s: Splash, strength: f32, x: f32, y: f32) -> Pt {
     Pt { x: dx / d * k, y: dy / d * k }
 }
 
-/// Where the ripples push a point on the water.
 pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
     let ox: f32 = x
     let oy: f32 = y
     for i in 0..(MAX_ENEMIES + 1) {
-        // a puffer that pops and a crash shove the water too
         let at = if i == MAX_ENEMIES { Splash { active: 1, x: w.crash_x, y: w.crash_y, age: w.crash_t, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 } } else {
             let e = w.enemies[i]
             Splash { active: if e.active != 0 && e.dead == 0 && e.state == STATE_PUFF { 1 } else { 0 }, x: e.x, y: e.y, age: e.st, big: 0, seed: 0, cut_t: 0.0, cut_a: 0.0, cut_way: 0.0 }
@@ -105,8 +96,6 @@ pub fn ripple_push(w: World, x: f32, y: f32) -> Pt {
     Pt { x: ox, y: oy }
 }
 
-/// One pixel of an enemy. A dead one flashes whole, then cracks into three to six pieces. Each tumbles
-/// away from what hit it, the heavy ones slower, wears down at the edges and floats up.
 pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy, x: f32, y: f32, a: f32) needs { std.Unsafe } {
     if e.dead == 0 { plot_a(p, gw, gh, x, y, a); return }
     if e.dead_t < 0.1 { plot_px(p, gw, gh, x, y); return }
@@ -117,7 +106,7 @@ pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy, x: f32, y: 
     let one: i32 = 0
     let ox: f32 = 0.0
     let oy: f32 = 0.0
-    for i in 0..n { // the piece this pixel belongs to
+    for i in 0..n {
         let f = (i.to_f32() + pick(own, i + 10)) * std.f32.TAU / n.to_f32()
         let r = 3.0 + 5.0 * pick(own, i + 20)
         let cx = e.x + std.f32.cos(f) * r
@@ -135,7 +124,7 @@ pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy, x: f32, y: 
     if q > life { return }
     let ix = std.f32.floor(x).to_i32()
     let iy = std.f32.floor(y).to_i32()
-    if hash_u32(ix * 97 + iy * 13) * 0.55 + 0.45 * (1.0 - std.f32.min(1.0, near / 6.0)) < smoothstep(0.5, 1.0, q / life) { return } // edges go first
+    if hash_u32(ix * 97 + iy * 13) * 0.55 + 0.45 * (1.0 - std.f32.min(1.0, near / 6.0)) < smoothstep(0.5, 1.0, q / life) { return }
     let slow = 1.0 - std.f32.exp(-q * (3.2 + 2.0 * h))
     let out = std.f32.atan2(oy - e.y, ox - e.x)
     let far = (9.0 + 13.0 * h) * slow
@@ -147,16 +136,14 @@ pub fn plot_enemy(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, e: Enemy, x: f32, y: 
     let rx = px + (x - ox) * c - (y - oy) * s
     let ry = py + (x - ox) * s + (y - oy) * c
     plot_px(p, gw, gh, rx, ry)
-    if turn.abs() > 0.2 { plot_px(p, gw, gh, rx + 0.5, ry) } // a turned piece has no holes
+    if turn.abs() > 0.2 { plot_px(p, gw, gh, rx + 0.5, ry) }
 }
 
-/// A big drop throws up a wall of water with four to seven high points. Each one stretches, thins and
-/// lets go of a bead, which lands with its own ripple. Sometimes the middle answers with a jet.
 pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { std.Unsafe } {
     let own = s.seed.to_i32()
     let peaks = 4 + (pick(own, 40) * 3.99).to_i32()
     let turn = pick(own, 41) * std.f32.TAU
-    let lean_a = pick(own, 42) * std.f32.TAU // the side it is thrown to
+    let lean_a = pick(own, 42) * std.f32.TAU
     let lean = 0.15 + 0.4 * pick(own, 43)
     let up = std.f32.clamp(s.age / 0.42, 0.0, 1.0)
     if up < 1.0 {
@@ -171,7 +158,7 @@ pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { st
             let x = s.x + std.f32.cos(a) * r
             let y = s.y + std.f32.sin(a) * r
             plot_px(p, gw, gh, x, y - z)
-            if std.f32.sin(a) > 0.25 { continue } // the near side stays open, so you see in
+            if std.f32.sin(a) > 0.25 { continue }
             for k in 1..z.to_i32() { plot_a(p, gw, gh, x, y - z + k.to_f32(), 0.3 * (1.0 - up)) }
         }
     }
@@ -191,7 +178,7 @@ pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { st
         if u < 1.0 {
             let z = 4.0 * u * (1.0 - u) * (if main { 11.0 + 9.0 * h } else { 5.0 + 8.0 * h }) * side
             let size = if main { 1.3 + 1.0 * pick(own, i + 110) } else { 1.0 }
-            if main && u < 0.36 { // still hanging on by a thread
+            if main && u < 0.36 {
                 let back = 6.0 + (far - 6.0) * 0.6
                 line_px(p, gw, gh, s.x + std.f32.cos(a) * back, s.y + std.f32.sin(a) * back - z * 0.62, x, y - z, false)
             }
@@ -214,8 +201,6 @@ pub fn draw_crown(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, s: Splash) needs { st
     }
 }
 
-/// The full tens, as big as the pond. Every block floats up on its own, bumps into place, rides the
-/// ripples, and sinks again in no fixed order.
 pub fn draw_number(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let d = since_ten(w)
     if d >= NUMBER_DUR || w.dead != 0 { return }
@@ -256,8 +241,6 @@ pub fn draw_number(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     }
 }
 
-/// Something huge, under the pond. Each flash shows another one, on another way across, and never
-/// the same kind twice in a row: a long-backed one, a ray on its wings, a serpent.
 fn in_beast(w: World, x: f32, y: f32) -> bool {
     let d = since_flash(w)
     let nth = std.f32.floor((w.run_time - 15.0) / 30.0).to_i32()
@@ -272,7 +255,7 @@ fn in_beast(w: World, x: f32, y: f32) -> bool {
     let u = (dx * c + dy * s) * 0.4
     let v = (dy * c - dx * s) * 0.4
     let beat = d * (4.0 + 1.5 * pick(own, 7)) + 6.28 * pick(own, 8)
-    if kind == 1 { // the ray: wings that roll from the nose back
+    if kind == 1 {
         if u > 20.0 || u < -46.0 || v.abs() > 36.0 { return false }
         let flap = 5.0 * std.f32.sin(beat - v.abs() * 0.09)
         let q = v.abs() / 34.0
@@ -281,7 +264,7 @@ fn in_beast(w: World, x: f32, y: f32) -> bool {
         if q < 1.0 && u < front && u > back { return true }
         return u < -8.0 && (v - 5.0 * std.f32.sin(u * 0.13 + beat)).abs() < 1.6 + (u + 46.0) * 0.03
     }
-    if kind == 2 { // the serpent
+    if kind == 2 {
         if u > 52.0 || u < -60.0 { return false }
         let grow = std.f32.clamp((52.0 - u) / 40.0, 0.25, 1.0)
         let mid = 15.0 * grow * std.f32.sin(u * 0.105 + beat)
@@ -290,7 +273,6 @@ fn in_beast(w: World, x: f32, y: f32) -> bool {
         if u > 48.0 && (v - mid).abs() > 5.0 { return false }
         return (v - mid).abs() < half
     }
-    // the long back: a slow bend runs down it, the narrow end follows late
     if u < -46.0 || u > 34.0 { return false }
     let q = std.f32.max(0.0, (20.0 - u) / 60.0)
     let b = (v - 11.0 * q * q * std.f32.sin(beat - 2.6 * q)).abs()
@@ -305,7 +287,6 @@ fn in_beast(w: World, x: f32, y: f32) -> bool {
 
 pub fn glowing(w: World) -> bool { since_flash(w) < GLOW_DUR && w.dead == 0 }
 
-/// The light left in the water after a flash, with the beast cut out of it.
 pub fn draw_glow(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let d = since_flash(w)
     if !glowing(w) || (d < FLASH_DUR && w.calm == 0) { return }
@@ -329,7 +310,6 @@ fn clear_disc(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, cx: f32, cy: f32, r: f32)
     }
 }
 
-/// Dark water around everything that matters, so nothing behind can hide a threat.
 pub fn clear_around(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for i in 0..MAX_DROPS {
         let d = w.drops[i]
@@ -350,7 +330,6 @@ pub fn clear_around(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { s
     clear_disc(p, gw, gh, w.fish.x, w.fish.y, 10.0)
 }
 
-/// Lightning: the pond turns white and everything on it black, except over the beast.
 pub fn draw_flash(p: std.ffi.MutPtr<u8>, gw: u64, w: World) needs { std.Unsafe } {
     if w.calm != 0 || w.dead != 0 || since_flash(w) >= FLASH_DUR { return }
     for y in 0..H.to_i32() {
@@ -362,7 +341,6 @@ pub fn draw_flash(p: std.ffi.MutPtr<u8>, gw: u64, w: World) needs { std.Unsafe }
     }
 }
 
-/// The frozen frame of a hit: rays away from what hit you, black on white (calm keeps it dark).
 pub fn draw_freeze(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let own = place_seed(w.fish.x, w.fish.y)
     let n = 15 + (pick(own, 1) * 8.99).to_i32()
@@ -388,7 +366,6 @@ pub fn draw_freeze(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { st
     for i in 0..(gw * gh) { p.write_at(i * 4, if p.read_at(i * 4) == 0 { 1u8 } else { 0u8 }) }
 }
 
-/// The radius of light left around the fish as it sinks.
 pub fn iris_radius(w: World) -> f32 {
     let d = w.dead_t
     let c = 1.0 - ease_out(d / 0.95)
@@ -396,7 +373,6 @@ pub fn iris_radius(w: World) -> f32 {
     340.0 * std.f32.pow(c, 0.8) + hold
 }
 
-/// The light closes round the fish like water, not like a lens: its edge runs in tongues that swing and calm down.
 pub fn draw_iris(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     let r0 = iris_radius(w)
     let own = place_seed(w.fish.x, w.fish.y)

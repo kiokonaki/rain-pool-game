@@ -1,13 +1,10 @@
 namespace game
 
-// Eaters with no body to draw, only rules: the living net, the melting colony and the creeping carpet.
-// They keep the pose, moods and meals of all the others: o.x and o.y is where they are, o.size how big.
 
-const NET: u64 = 6 // threads each way
+const NET: u64 = 6
 
 fn corner(i: u64) -> i32 { if i == 0 { 0 } else if i == 5 { 1 } else if i == 35 { 2 } else if i == 30 { 3 } else { -1 } }
 
-/// Two knots with a thread between them: pull them to its length. Corners do not give.
 fn tie(mut c: Crew, a: u64, b: u64, len: f32) {
     let p = c.j[a]
     let q = c.j[b]
@@ -19,7 +16,6 @@ fn tie(mut c: Crew, a: u64, b: u64, len: f32) {
     if corner(b) < 0 { c.j[b] = Joint { x: q.x - dx * f, y: q.y - dy * f, vx: q.vx - dx * f * 22.0, vy: q.vy - dy * f * 22.0 } }
 }
 
-/// In: a crumpled knot unfolds and sags round the meal. Bite: the corners meet. Out: it carries the bundle off.
 pub fn tick_net(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
     let unit = o.size / 26.0
     let open = smoothstep(0.02, 0.85, t)
@@ -45,7 +41,6 @@ pub fn tick_net(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
             let r = ((6.0 + 25.0 * open + 2.5 * std.f32.sin(t * 5.0 + at.to_f32() * 2.0)) * (1.0 - shut) + 2.5) * unit
             pull(mut p, gx + std.f32.cos(a) * r, gy + std.f32.sin(a) * r, 260.0, 0.5)
         } else {
-            // the middle hangs down once it is tied, and drags behind on the way out
             let tx = if shut > 0.5 { gx + 5.0 * std.f32.sin(t * 4.0) * go - std.f32.cos(out) * 10.0 * go } else { o.x }
             let ty = if shut > 0.5 { gy + 15.0 * unit } else { o.y }
             p.vx = (p.vx + ((tx - p.x) * (4.0 + 5.0 * shut) + jig * std.f32.sin(t * 31.0 + k * 1.7) + 30.0 * std.f32.sin(t * 4.0 + k)) * LIMB_H) * 0.985
@@ -69,7 +64,6 @@ pub fn draw_net(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Po
     for i in 0..36u64 {
         let x = i % NET
         let y = i / NET
-        // an old net has lost a thread or two in the middle
         let torn = l.age > 1 && pick(l.body, 180 + i.to_i32()) < 0.08 * l.age.to_f32() && x > 0 && x < 4 && y > 0 && y < 4
         let across: f32 = if y == 0 || y == 5 { 1.35 } else { 0.85 }
         let down: f32 = if x == 0 || x == 5 { 1.35 } else { 0.85 }
@@ -81,7 +75,6 @@ pub fn draw_net(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Po
 
 fn drops_of(l: Life) -> u64 { std.num.min(8i32, 5 + (l.a * 2.99).to_i32() + l.age.to_i32() / 2).to_u64() }
 
-/// In: fat drops rise apart and melt into one mouth. Out: they part again, in three teams.
 pub fn tick_colony(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
     let unit = o.size / 26.0
     let near = smoothstep(0.0, 0.95, t)
@@ -143,7 +136,6 @@ pub fn draw_colony(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o:
     }
 }
 
-/// An eye in something dark: a hole, and in it a pupil that turns to the fish.
 pub fn eye_at(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, r: f32, l: Life, t: f32) needs { std.Unsafe } {
     let at = Pt { x: x, y: y }
     if wink(t, 1.05) < 0.4 { return }
@@ -152,8 +144,6 @@ pub fn eye_at(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, x: f32, y: f32, r: f32, l
     brush(p, gw, gh, to, to, r * 0.5, r * 0.5, 2.0, INK_DARK)
 }
 
-/// Cells that live near food and die away from it. In: the patch creeps up from one side, growing at the
-/// front and dying behind. A lake stays open in it round the meal, and closes. Out: it breaks into islands.
 pub fn draw_carpet(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, o: Pose, t: f32) needs { std.Unsafe } {
     let unit = o.size / 26.0
     let from = pick(l.seed, 70) * std.f32.TAU
@@ -188,7 +178,6 @@ pub fn draw_carpet(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, l: Life, o: Pose, t:
             alive = std.f32.min(alive, (24.0 * (1.0 - z) * unit - isle) / 3.0)
         }
         if alive < 0.12 { continue }
-        // the swallowing runs through it as a wave
         let lump = 0.5 * gulp(l, t, mid / 26.0)
         let r = std.f32.max(2.45, 2.8 + 0.8 * std.f32.sin(mid * 0.35 - t * 9.0) * (if t > BITE { 1.2 } else { 0.7 }) + 2.0 * lump) * std.f32.min(1.0, alive)
         let at = Pt { x: o.x + gx + 1.1 * std.f32.sin(t * 3.0 + gy * 0.2) + 6.0 * l.fx * (1.0 - mid / 60.0), y: o.y + gy + std.f32.cos(t * 2.6 + gx * 0.2) + 6.0 * l.fy * (1.0 - mid / 60.0) }

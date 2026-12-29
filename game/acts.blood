@@ -1,13 +1,9 @@
 namespace game
 
-// How each eater moves, from the moment it stirs. All of them rise from far below, open, draw back,
-// snap at BITE and eat. Each has its own way in and its own way out, and the way out is never the way
-// in played backwards. These are the key poses; life.blood makes every meal different around them. What the shape itself does then is in eaters.blood and shells.blood.
 
 pub const BITE: f32 = 1.55
-pub const CHEWED: f32 = 0.72 // seconds after the bite that it starts to leave
+pub const CHEWED: f32 = 0.72
 
-/// How the eater holds itself at one moment.
 @derive(Copy, Eq)
 pub struct Pose {
     x: f32
@@ -15,29 +11,23 @@ pub struct Pose {
     size: f32
     ang: f32
     gape: f32
-    tall: f32 // stretched along its own length when over 1
+    tall: f32
     ink: f32
 }
 
-/// 0 before `from`, then up to 1 with a swing past it, in `long` seconds.
 pub fn swing(t: f32, from: f32, long: f32) -> f32 { if t <= from { 0.0 } else { ease_back((t - from) / long) } }
 
-/// 1 at the bite, dying away after it; 0 before.
 pub fn jolt(t: f32, fast: f32) -> f32 { if t < BITE { 0.0 } else { std.f32.exp((BITE - t) * fast) } }
 
-/// The way in, 0 to 1.
 pub fn came(t: f32) -> f32 { std.f32.clamp(t / 1.05, 0.0, 1.0) }
 
-/// The way out, 0 to 1. It starts when the chewing ends.
 pub fn left(t: f32) -> f32 { std.f32.clamp((t - BITE - CHEWED) / 1.2, 0.0, 1.0) }
 
-/// Goes from 0 to 1 within the way out, gathering itself (a little below 0) before it goes.
 pub fn leave(t: f32, from: f32, long: f32) -> f32 {
     let x = std.f32.clamp((left(t) - from) / long, 0.0, 1.0)
     x * x * (1.6 * x - 0.6)
 }
 
-/// Claps on the way out: how far open, and how many hops so far.
 fn claps(z: f32, all: f32) -> (f32, f32) {
     let n = std.f32.floor(z * all)
     let f = z * all - n
@@ -47,12 +37,11 @@ fn claps(z: f32, all: f32) -> (f32, f32) {
 pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
     let shakes: [f32; 17] = [0.12, 0.16, 0.16, 0.12, 0.05, 0.22, 0.08, 0.4, 0.2, 0.1, 0.2, 0.1, 0.1, 0.12, 0.0, 0.16, 0.0]
     let chews: [f32; 17] = [3.0, 0.0, 2.0, 3.0, 0.0, 5.0, 0.0, 2.0, 3.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0]
-    // how far each may lie from upright: some have no up or down at all
     let leans: [f32; 17] = [3.14, 3.14, 3.14, 0.5, 1.2, 0.4, 3.14, 3.14, 0.9, 3.14, 3.14, 3.14, 3.14, 3.14, 3.14, 0.35, 3.14]
     let look = m.look
     let k = look.to_u64()
     let way = l.way
-    let whirl = 0.55 + 0.75 * l.b // how much it turns
+    let whirl = 0.55 + 0.75 * l.b
     let lean = (l.e * 2.0 - 1.0) * leans[k]
     let bites = if chews[k] > 0.0 { std.f32.clamp(chews[k] - 1.0 + std.f32.floor(pick(l.seed, 45) * 3.99) + (if l.mood == GREEDY { 2.0 } else if l.mood == LAZY { -1.5 } else { 0.0 }), 1.0, 7.0) } else { 0.0 }
     let q = d - BITE
@@ -64,9 +53,9 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
     let busy = smoothstep(0.1, 0.22, q) * (1.0 - smoothstep(0.62, 0.74, q))
     let jaw = std.f32.sin((q - 0.1) / 0.64 * std.f32.PI * bites).abs() * busy
 
-    let size = 0.2 + 0.8 * swing(d, 0.05, 0.95) // on the way in
+    let size = 0.2 + 0.8 * swing(d, 0.05, 0.95)
     let faint = smoothstep(0.0, 0.6, d)
-    let sink = 1.0 - 0.8 * leave(d, 0.0, 1.0) // on the way out
+    let sink = 1.0 - 0.8 * leave(d, 0.0, 1.0)
     let fade = 1.0 - smoothstep(0.7, 1.0, z)
     let open = 0.06 + 0.99 * swing(d, 0.9, 0.37) + 0.04 * std.f32.sin(d * 31.0) * smoothstep(0.9, 1.1, d)
     let shut = 0.32 * jaw
@@ -74,7 +63,7 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
     let tall: f32 = 1.0
     let x: f32 = 0.0
     let y: f32 = 0.0
-    let lunge: f32 = 0.33 // how much bigger it gets at the snap
+    let lunge: f32 = 0.33
     let slow = 1.0 - ease_out(a / (0.7 + 0.3 * l.c))
 
     if look == 0 {
@@ -82,7 +71,7 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         size = 0.55 + 0.45 * swing(d, 0.1, 0.8)
         sink = 1.0 + 0.1 * std.f32.sin(z * std.f32.PI) - 0.45 * z * z
         fade = 1.0
-    } else if look == 1 { // two jets
+    } else if look == 1 {
         size = 0.7 + 0.3 * ease_out(a)
         lunge = 0.1
         let first = 0.3 + 0.4 * l.a
@@ -92,7 +81,7 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         y = y - std.f32.cos(ang) * 26.0 * jet
         sink = 1.0 - 0.85 * jet
         tall = 1.0 + 0.3 * (std.f32.sin(smoothstep(0.28, 0.58, z) * std.f32.PI) + std.f32.sin(smoothstep(0.62, 1.0, z) * std.f32.PI))
-        shut = 0.34 * smoothstep(0.1, 0.3, q) * (1.0 - smoothstep(0.0, 0.3, z)) // the arms keep feeling about
+        shut = 0.34 * smoothstep(0.1, 0.3, q) * (1.0 - smoothstep(0.0, 0.3, z))
     } else if look == 2 {
         ang = ang + way * whirl * (1.6 * slow + 0.9 * snap + 1.8 * z * z)
         size = 0.5 + 0.5 * swing(d, 0.05, 0.9)
@@ -101,24 +90,24 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
     } else if look == 3 {
         size = 0.6 + 0.4 * swing(d, 0.1, 0.9)
         y = y - 1.6 * std.f32.sin(d * 22.0).abs() * smoothstep(0.5, 0.8, d) * (1.0 - z)
-        x = x + 2.6 * std.f32.sin(d * 38.0) * smoothstep(0.08, 0.25, z) * (1.0 - smoothstep(0.55, 0.7, z)) // it digs
+        x = x + 2.6 * std.f32.sin(d * 38.0) * smoothstep(0.08, 0.25, z) * (1.0 - smoothstep(0.55, 0.7, z))
         lunge = 0.2
         sink = 1.0 - 0.18 * smoothstep(0.1, 0.8, z)
         fade = 1.0
-    } else if look == 4 { // heavy: it creaks open in three goes and slams; it leaves by clapping
+    } else if look == 4 {
         open = 0.02 + 0.3 * swing(d, 0.84, 0.17) + 0.34 * swing(d, 1.02, 0.17) + 0.42 * swing(d, 1.19, 0.17)
         ring = ring * 1.5
         ang = ang + way * whirl * 0.9 * slow
-        let all = 2.0 + std.f32.floor(l.a * 2.99) // two to four claps
+        let all = 2.0 + std.f32.floor(l.a * 2.99)
         let (wide, hops) = claps(z, all)
         shut = wide
-        let side: f32 = way * (std.f32.sin(hops * std.f32.HALF_PI)) // one hop this way, one back
+        let side: f32 = way * (std.f32.sin(hops * std.f32.HALF_PI))
         x = x + side * (7.0 + 9.0 * l.c)
         y = y - 15.0 / all * hops
         ang = ang + side * 0.5
         sink = 1.0 - 0.87 / all * hops
         tall = 1.0 + 0.8 * wide * z
-    } else if look == 5 { // it lifts its face, and laughs before it falls apart
+    } else if look == 5 {
         let laugh = smoothstep(0.2, 0.3, q) * (1.0 - smoothstep(0.62, 0.74, q))
         ang = ang - way * (0.1 + 0.4 * l.c) * laugh
         y = y - 2.6 * laugh * std.f32.sin(q * (19.0 + 12.0 * l.b)).abs()
@@ -138,7 +127,7 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         fade = 1.0
     } else if look == 8 {
         size = 0.2 + 0.8 * ease_out(d / 0.85)
-        y = y - 16.0 * (1.0 - smoothstep(0.1, 0.8, d)) // the shell comes up under the meal
+        y = y - 16.0 * (1.0 - smoothstep(0.1, 0.8, d))
         lunge = 0.16
         sink = 1.0 - 0.75 * smoothstep(0.45, 1.0, z)
         y = y - 8.0 * smoothstep(0.4, 1.0, z)
@@ -147,12 +136,12 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         lunge = 0.1
         sink = 1.0
         fade = 1.0 - smoothstep(0.85, 1.0, z)
-    } else if look > 10 { // built from rules: its parts do the rest, see soft.blood and built.blood
+    } else if look > 10 {
         size = 1.0
         lunge = 0.12
         sink = 1.0
         fade = 1.0 - smoothstep(0.72, 1.0, z)
-    } else { // it swims off head first, a stroke at a time
+    } else {
         size = 0.3 + 0.7 * swing(d, 0.05, 0.85)
         lunge = 0.2
         ang = ang + way * whirl * (1.5 * slow + 0.5 * z)
@@ -171,7 +160,6 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
         ang = ang + shakes[k] * (0.6 + 0.9 * l.c) * std.f32.sin(q * (20.0 + 9.0 * l.b)) * std.f32.exp(-q * 2.6)
         faint = fade
     }
-    // it wanders about and leans to the fish, but comes back to its meal for the bite; a drop makes it duck
     let fight = rival_of(m) != ALONE
     let sway = if fight { Sway { x: 0.0, y: 0.0, size: 0.94, turn: 0.0 } } else { mood_sway(l, d) }
     if fight {
@@ -194,11 +182,9 @@ pub fn eater_pose(m: Spot, l: Life, d: f32) -> Pose {
     }
 }
 
-/// The rival: its own act, across the meal, thrown back at the bite.
 pub fn rival_pose(m: Spot, other: Spot, l: Life, d: f32) -> Pose {
     let o = eater_pose(other, l, d)
     let (mine, far, spin) = tug(d)
-    // rival_spot has dice of its own, which may say that it fights or sulks: only this line counts
     let s = mood_sway(l, d)
     let a = tug_way(other)
     if rival_of(other) != ALONE {

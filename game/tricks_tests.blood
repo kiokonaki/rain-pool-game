@@ -90,7 +90,6 @@ test "every meal brings another eater, and all of them turn up" {
     assert seen == (1u32 << LOOKS) - 1
 }
 
-/// The biggest step between two frames away from the bite, as parts of what is allowed. Over 1 is a jump.
 fn worst_step(mut w: World, m0: Spot) -> f32 {
     let m = m0
     w.fish.x = 40.0
@@ -99,7 +98,7 @@ fn worst_step(mut w: World, m0: Spot) -> f32 {
     assert was.ink < 0.05
     for i in 1..240i32 {
         let real = i.to_f32() / 60.0
-        w.fish.x = 40.0 + 25.0 * real // it swims right past, and a big drop lands beside them
+        w.fish.x = 40.0 + 25.0 * real
         w.splashes[0].active = if real > 0.8 && real < 2.0 { 1 } else { 0 }
         w.splashes[0].age = real - 0.8
         let l = sense(w, m)
@@ -142,7 +141,7 @@ test "no two meals are alike, and the same dice give the same meal" {
     assert one == eater_pose(m, life(m), 1.0)
     for n in 6..60i32 {
         let other = m
-        other.seed = n // even the same body never eats the same way
+        other.seed = n
         assert one != eater_pose(other, life(other), 1.0)
     }
     let w = still_pond()

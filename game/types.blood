@@ -4,7 +4,7 @@ pub const INTRO_W: u32 = 135
 pub const INTRO_H: u32 = 180
 pub const W: u32 = 225
 pub const H: u32 = 300
-pub const TOP: i32 = 30 // where the 240 rows of the menus start
+pub const TOP: i32 = 30
 
 pub const MODE_TITLE: u32 = 0
 pub const MODE_ZOOM: u32 = 1
@@ -79,22 +79,21 @@ pub struct Splash {
     age: f32
     big: u32
     seed: u32
-    cut_t: f32 // its age when the fish swam through the ring, 0 if never
-    cut_a: f32 // where on the ring
-    cut_way: f32 // which way it was going
+    cut_t: f32
+    cut_a: f32
+    cut_way: f32
 }
 
-/// A place where something is happening, and for how long.
 @derive(Copy, Eq)
 pub struct Spot {
     x: f32
     y: f32
     t: f32
     kind: u32
-    look: u32 // which eater comes
-    seed: i32 // and how it behaves this time
-    body: i32 // whose body it is: the same one may come back in a run
-    age: u32 // how often it has eaten in this run
+    look: u32
+    seed: i32
+    body: i32
+    age: u32
 }
 
 @derive(Copy, Eq)
@@ -150,7 +149,6 @@ pub struct Sfx {
     pan: f32
 }
 
-// Sound ids: the rows of public/sfx.json, in the order of sounds/pack.py.
 pub const SFX_DROP: u32 = 1
 pub const SFX_BIG: u32 = 2
 pub const SFX_STAR: u32 = 3
@@ -165,7 +163,7 @@ pub const SFX_PUFF: u32 = 11
 pub const SFX_KILL: u32 = 12
 pub const SFX_POP: u32 = 13
 pub const SFX_TICK: u32 = 14
-pub const SFX_FAR: u32 = 15 // a small drop landing away from the fish
+pub const SFX_FAR: u32 = 15
 
 @derive(Copy, Eq)
 pub struct BoardRow {
@@ -223,7 +221,7 @@ pub struct World {
     crash_t: f32
     crash_a: f32
     hit_a: f32
-    past: [Fish; 10] // where you were, one every 0.03 s
+    past: [Fish; 10]
     past_t: f32
     bones_x: f32
     bones_y: f32
@@ -247,8 +245,8 @@ pub struct World {
     ghost_t: f32
     meals: [Spot; 2]
     look: u32
-    crews: [Crew; 2] // the moving parts of what eats meals[0] and meals[1]
-    known: [i32; 17] // the body of each eater met in this run
+    crews: [Crew; 2]
+    known: [i32; 17]
     visits: [u32; 17]
     plumes: [Spot; 2]
     fish: Fish
@@ -347,8 +345,6 @@ pub fn drop_sound(mut w: World, big: u32, x: f32) {
     }
 }
 
-/// Rain in the pond. A drop beside the fish is clear, one far off is a soft tap, and the thicker the
-/// rain, the softer the far ones: you hear what concerns you, and the rest stays behind it.
 pub fn rain_sound(mut w: World, big: u32, x: f32, y: f32) {
     let pan = (x / W.to_f32() - 0.5) * 1.5
     let near = std.f32.clamp((72.0 - std.f32.hypot(x - w.fish.x, y - w.fish.y)) / 50.0, 0.0, 1.0)
@@ -358,8 +354,6 @@ pub fn rain_sound(mut w: World, big: u32, x: f32, y: f32) {
     if near < 1.0 { push_sfx(mut w, SFX_FAR, amp * (1.0 - near) * std.f32.pow(std.f32.min(1.0, 2.5 / rain_rate(w)), 0.7), pan) }
 }
 
-/// Drops a second. The pond is 1.56 times what it was: the rest of the rain grew with it, so it falls
-/// as thick, and as much is aimed at you.
 pub fn rain_rate(w: World) -> f32 { 1.225 * std.f32.min(10.5, 1.75 + w.run_time * 0.11) }
 
 pub fn empty_drop() -> Drop { Drop { active: 0, x: 0.0, y: 0.0, t: 0.0, warn: 1.0, big: 0, seed: 0 } }
