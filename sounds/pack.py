@@ -9,14 +9,10 @@ from scipy.signal import lfilter
 
 SR = 48000
 ORDER = "drop big star sink dive hunter puffer eel school tell puff kill pop tick far".split()
-# the old Web Audio voices: (f0, amp, decay, delay); star was a two-partial tap
 OLD = dict(drop=[(950, .32, 28, 0)], big=[(510, .5, 16, 0)], hunter=[(230, .3, 14, 0)], puffer=[(230, .3, 14, 0)],
            sink=[(170, .6, 9, 0), (1150, .14, 30, .3), (1150, .14, 30, .55), (1150, .14, 30, .85)], eel=[(145, .35, 8, 0)],
            school=[(1700, .07, 40, 0), (1700, .07, 40, .07), (1700, .07, 40, .14)], tell=[(1800, .06, 40, 0)],
            puff=[(310, .35, 18, 0)], kill=[(200, .4, 11, 0), (1250, .1, 30, .3)], pop=[(1350, .08, 35, 0)], tick=[(900, .15, 30, 0)])
-# dB against the old one. The tell is a warning and was close to silent; school and pop were too.
-# Low voices now have overtones that carry, so they come down a little.
-# The rain falls hundreds of times a run, so it sits lower, and far drops lie well behind near ones.
 TRIM = dict(drop=-8, far=-23, big=-9, star=-3, kill=-4, puff=-4, tell=6, school=4, pop=1, eel=-2, hunter=-1, puffer=-1)
 
 def old(name):

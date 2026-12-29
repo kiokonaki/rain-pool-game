@@ -58,7 +58,7 @@ test "a hunter pulls back, then strikes along its line" {
     let from = w.enemies[0].x
     for i in 0..3u32 { step(mut w, STILL) }
     assert w.enemies[0].state == STATE_LUNGE
-    w.fish.y = 30.0 // out of the way
+    w.fish.y = 30.0
     for i in 0..48u32 { step(mut w, STILL) }
     let gone = std.f32.hypot(w.enemies[0].x - from, w.enemies[0].y - 148.8)
     assert gone > 50.0 && gone < 80.0

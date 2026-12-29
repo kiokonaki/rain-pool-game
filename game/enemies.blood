@@ -141,7 +141,7 @@ pub fn kill_enemy(mut w: World, idx: u64) {
     w.enemies[idx].dead = 1
     w.enemies[idx].dead_t = 0.0
     let from = Pt { x: w.enemies[idx].x - w.enemies[idx].vx, y: w.enemies[idx].y - w.enemies[idx].vy }
-    for i in 0..MAX_SPLASHES { // the drop that did it throws the pieces
+    for i in 0..MAX_SPLASHES {
         let s = w.splashes[i]
         if s.active != 0 && s.age == 0.0 { from = Pt { x: s.x, y: s.y } }
     }
@@ -248,12 +248,12 @@ fn update_hunter(mut w: World, idx: u64, dt: f32) {
             push_sfx(mut w, SFX_TELL, 1.0, e.x / W.to_f32() - 0.5)
         }
     } else if e.state == STATE_TELL {
-        speed = -60.0 // it pulls back like a slingshot
+        speed = -60.0
         if e.st > 0.3 {
             e.state = STATE_LUNGE
             e.st = 0.0
             e.ang = lunge_aim(w, e)
-            e.vx = std.f32.cos(e.ang) * 60.0 // the slingshot lets go
+            e.vx = std.f32.cos(e.ang) * 60.0
             e.vy = std.f32.sin(e.ang) * 60.0
         }
     } else if e.state == STATE_LUNGE {
@@ -295,7 +295,7 @@ fn update_puffer(mut w: World, idx: u64, dt: f32) {
         }
     } else {
         steer_enemy(mut e, 0.0, dt)
-        for i in 0..3u32 { // it lets its air out
+        for i in 0..3u32 {
             let at = 1.1 + 0.09 * i.to_f32()
             if e.st >= at && e.st - dt < at { push_sfx(mut w, SFX_POP, 0.6 - 0.15 * i.to_f32(), e.x / W.to_f32() - 0.5) }
         }
@@ -479,7 +479,7 @@ pub fn update_enemies(mut w: World, dt: f32) {
             continue
         }
         w.enemies[i].age = w.enemies[i].age + dt
-        if w.enemies[i].age < 0.0 { continue } // still rising from the deep
+        if w.enemies[i].age < 0.0 { continue }
         w.enemies[i].st = w.enemies[i].st + dt
         let k = w.enemies[i].kind
         if k == KIND_HUNTER { update_hunter(mut w, i, dt) }
@@ -488,7 +488,6 @@ pub fn update_enemies(mut w: World, dt: f32) {
         else if k == KIND_SCHOOL { update_school(mut w, i, dt) }
     }
 
-    // Player collision
     if w.dead == 0 {
         for i in 0..MAX_ENEMIES {
             let e = w.enemies[i]
@@ -508,7 +507,6 @@ pub fn update_enemies(mut w: World, dt: f32) {
         }
     }
 
-    // Enemy vs enemy collision
     for i in 0..MAX_ENEMIES {
         let a = w.enemies[i]
         if a.active == 0 || a.dead != 0 || a.age <= SPAWN_FADE { continue }
@@ -546,7 +544,6 @@ pub fn update_enemies(mut w: World, dt: f32) {
         }
     }
 
-    // Prune fully faded dead enemies
     for i in 0..MAX_ENEMIES {
         if w.enemies[i].active != 0 && w.enemies[i].dead != 0 && w.enemies[i].dead_t >= 1.2 {
             w.enemies[i].active = 0

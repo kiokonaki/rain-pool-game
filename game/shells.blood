@@ -1,9 +1,6 @@
 namespace game
 
-// The eaters made of hard pieces: crab, clam, skull and snapping turtle. See eaters.blood.
 
-/// Two pincers close on the body from both sides; the crab hangs below it.
-/// In: it digs itself out, a claw, a claw, the shell, the eyes. Out: it digs in, and the eyes go last.
 pub fn crab(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let s = u.abs()
     let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
@@ -11,13 +8,13 @@ pub fn crab(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     let hull = swing(t, 0.5, 0.36) * (1.0 - leave(t, 0.3, 0.4))
     let stalk = swing(t, 0.82, 0.26) * (1.0 - leave(t, 0.76, 0.22))
     let bob = 0.05 * std.f32.sin(t * 13.0 + side)
-    let big = 1.0 + (0.08 + 0.2 * l.c) * side // one claw is the big one
+    let big = 1.0 + (0.08 + 0.2 * l.c) * side
     let clack = 1.0 - 0.45 * std.f32.max(0.0, std.f32.sin(t * (12.0 + 8.0 * l.b) + side * 1.57)) * std.f32.min(1.0, g)
     let cx = 0.42 + 0.42 * g + 0.05 * std.f32.sin(t * 9.0 + side)
     let lift = smoothstep(BITE - 0.32, BITE - 0.1, t) * (1.0 - smoothstep(BITE - 0.08, BITE, t))
     let feed_up = if t > BITE + 0.15 && t < BITE + 0.95 { std.f32.max(0.0, std.f32.sin((t - BITE) * (11.0 + 8.0 * l.a) + side * 1.57 * l.way)) } else { 0.0 }
     let cy = -0.12 + bob - 0.3 * lift + 0.34 * feed_up + 0.7 * (1.0 - claw)
-    let x = cx - s // towards the middle
+    let x = cx - s
     let y = v - cy
     let r = if claw > 0.05 { oval(x, y, 0.42 * claw * big, 0.34 * claw * big) } else { 9.0 }
     if r < 1.0 {
@@ -27,7 +24,7 @@ pub fn crab(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     }
     if stroke(s, v, cx + 0.3, cy + 0.12, 1.12, 0.5) < 0.1 * std.f32.min(claw, hull) || stroke(s, v, 1.12, 0.5, 0.6, 0.85) < 0.09 * std.f32.min(claw, hull) { return true }
     let up = 0.42 + bob + 0.4 * (1.0 - stalk)
-    let peek = 0.05 * l.gx + 0.07 * std.f32.sin(t * (6.0 + 6.0 * l.e)) * smoothstep(0.35, 0.5, left(t)) // they watch the fish
+    let peek = 0.05 * l.gx + 0.07 * std.f32.sin(t * (6.0 + 6.0 * l.e)) * smoothstep(0.35, 0.5, left(t))
     let eye = std.f32.hypot(s - 0.2, v - up)
     if eye < (0.11 + 0.04 * l.start) * std.f32.min(1.0, stalk * 1.6) { return std.f32.hypot(u - side * 0.2 - peek, v - up - 0.05 * l.gy) > 0.05 * wink(t, BITE + 1.0 + 0.6 * l.a) }
     if v > up && stroke(s, v, 0.2, up + 0.08, 0.22, 0.75) < 0.045 * std.f32.min(1.0, stalk * 2.0) { return true }
@@ -42,8 +39,6 @@ pub fn crab(u: f32, v: f32, g: f32, t: f32, l: Life) -> bool {
     false
 }
 
-/// A giant shell with a jagged lip, and one eye deep inside. In: it turns over and over like a coin.
-/// Out: it claps its way off (see eater_pose).
 pub fn clam(u: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
     let v = v0 / std.f32.max(0.1, std.f32.cos(std.f32.PI * (1.5 + std.f32.floor(l.b * 2.99)) * (1.0 - ease_out(came(t)))).abs())
     let q = 1.0 - (u / 1.15) * (u / 1.15)
@@ -61,19 +56,18 @@ pub fn clam(u: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
     !(y > 0.2 && y < high - 0.08 && std.f32.rem_euclid(fan * (1.6 + 1.4 * l.a) + 0.5, 1.0) < 0.12)
 }
 
-/// In: the bald top of a head, that lifts its face to you. Out: the jaw drops off, the rest breaks in two.
 pub fn skull(u0: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
-    let bow = 1.0 - swing(t, 0.3 + 0.2 * l.b, 0.5) // 1 while it still looks down
-    let jawed = l.a > 0.4 // which goes first, the jaw or the rest
+    let bow = 1.0 - swing(t, 0.3 + 0.2 * l.b, 0.5)
+    let jawed = l.a > 0.4
     let drop = leave(t, if jawed { 0.0 } else { 0.3 }, 0.5)
     let jv = v0 + 0.42 + 0.75 * bow - 1.1 * drop
     let ju = u0 + (l.b * 1.4 - 0.7) * drop * (jv - 0.6)
     let js = ju.abs()
     let low = jv - 0.44 - 0.62 * g - 0.07 * std.f32.sin(t * 38.0) * (0.25 + g)
     if drop < 0.98 {
-        if low > 0.0 && low < 0.17 && js < 0.42 { return std.f32.rem_euclid(ju * 5.4, 1.0) > 0.2 && std.f32.floor(ju * 5.4) != std.f32.floor(l.part[0] * 4.0 - 2.0) } // a tooth is gone
+        if low > 0.0 && low < 0.17 && js < 0.42 { return std.f32.rem_euclid(ju * 5.4, 1.0) > 0.2 && std.f32.floor(ju * 5.4) != std.f32.floor(l.part[0] * 4.0 - 2.0) }
         if low >= 0.17 && low < 0.42 && js < 0.56 - (low - 0.17) * 0.8 { return true }
-        if js > 0.44 && js < 0.6 && jv > 0.1 && low < 0.3 { return true } // the hinge
+        if js > 0.44 && js < 0.6 && jv > 0.1 && low < 0.3 { return true }
     }
     let split = leave(t, if jawed { 0.22 } else { 0.0 }, 0.72)
     let tumble = 0.6 + 1.2 * l.c
@@ -93,9 +87,9 @@ pub fn skull(u0: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
 
 fn cranium(u: f32, v: f32, t: f32, bow: f32, l: Life) -> bool {
     let s = u.abs()
-    let orbit = 0.075 * (1.0 - 0.7 * l.near) // the sparks roll about, until the fish comes near
+    let orbit = 0.075 * (1.0 - 0.7 * l.near)
     if oval(u, v + 0.28 - 0.2 * bow, 0.8, 0.66 + 0.1 * bow) < 1.0 && v < 0.24 + 0.5 * bow {
-        let f = v - 0.85 * bow // the face hangs lower while it looks down
+        let f = v - 0.85 * bow
         let eye = std.f32.hypot(s - 0.31, f + 0.2)
         if eye < 0.2 + 0.05 * l.e + 0.03 * l.start { return std.f32.hypot(s - 0.31 - orbit * std.f32.cos(t * 13.0) - 0.11 * l.gx * (if u < 0.0 { -1.0 } else { 1.0 }), f + 0.2 - orbit * std.f32.sin(t * 13.0) - 0.11 * l.gy) < (0.085 + 0.03 * l.start) * swing(t, 0.95, 0.2) * (1.0 - smoothstep(0.1, 0.3, left(t))) }
         if f > 0.02 && f < 0.2 && s < (f - 0.02) * 0.55 { return false }
@@ -104,16 +98,14 @@ fn cranium(u: f32, v: f32, t: f32, bow: f32, l: Life) -> bool {
     bow < 0.3 && s < 0.46 && v >= 0.24 && v < 0.42 && std.f32.rem_euclid(u * 5.4 + 0.5, 1.0) > 0.2
 }
 
-/// A snapping turtle: the beak, the plates of its shell, four paddling feet.
 pub fn snapper(u: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
     let v = v0 - 0.12
     let s = u.abs()
     let side: f32 = if u < 0.0 { -1.0 } else { 1.0 }
-    // In: a turning stone, that puts out its feet and then its head. Out: all tucked in, belly up, a spinning top.
     let z = left(t)
     let tuck = 1.0 - swing(t, 0.82, 0.3) + leave(t, 0.0, 0.26)
     let spin = (2.0 + 5.0 * l.a) * (1.0 - ease_out(t / 0.8)) + (9.0 + 9.0 * l.c) * z * z * smoothstep(0.5, 0.75, z)
-    let over = std.f32.cos(std.f32.PI * (if l.b > 0.6 { 3.0 } else { 1.0 }) * smoothstep(0.2, 0.62, z)) // over once, or head over heels
+    let over = std.f32.cos(std.f32.PI * (if l.b > 0.6 { 3.0 } else { 1.0 }) * smoothstep(0.2, 0.62, z))
     let c0 = std.f32.cos(spin)
     let s0 = std.f32.sin(spin)
     let y0 = (v - 0.95) / std.f32.max(0.08, over.abs())
@@ -132,14 +124,13 @@ pub fn snapper(u: f32, v0: f32, g: f32, t: f32, l: Life) -> bool {
     if foot > 0.05 && stroke(s, v, 0.55, 1.4, 0.55 + 0.4 * foot, 1.4 + (0.2 - row) * foot) < 0.12 * std.f32.min(1.0, foot * 2.0) { return true }
     if tuck > 0.97 { return false }
     let neck = 0.24 * smoothstep(BITE - 0.3, BITE - 0.1, t) - 0.42 * smoothstep(BITE - 0.08, BITE, t) + 0.18 * smoothstep(BITE + 0.1, BITE + 0.4, t) + 0.95 * tuck
-    let hu = u - (0.08 + 0.1 * l.a) * std.f32.sin((t - BITE) * (20.0 + 11.0 * l.c)) * jolt(t, 2.2) - 0.16 * l.gx * (1.0 - tuck) // it turns its head to the fish
+    let hu = u - (0.08 + 0.1 * l.a) * std.f32.sin((t - BITE) * (20.0 + 11.0 * l.c)) * jolt(t, 2.2) - 0.16 * l.gx * (1.0 - tuck)
     let hv = v - neck
     let hs = hu.abs()
     if stroke(u, v, 0.0, 0.5, hu - u, 0.2 + neck) < 0.17 { return true }
     let eye = std.f32.hypot(hs - 0.24, hv - 0.1)
     if eye < 0.07 { return false }
     if oval(hu, hv - 0.16, 0.42, 0.3) < 1.0 { return true }
-    // the beak opens upwards, each half hooked at the tip
     let swing = 0.5 * g
     let c = std.f32.cos(swing)
     let d = std.f32.sin(swing)

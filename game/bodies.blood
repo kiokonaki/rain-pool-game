@@ -1,24 +1,20 @@
 namespace game
 
-// Bodies that bend. A fish is not a stiff shape with a wagging tail: its spine is two soft springs
-// behind the head. Speed drives the beat, a turn loads the bend, a stop sends one last kick down the
-// tail. Looks only: the head, which is what gets hit, never moves.
 
 @derive(Copy, Eq)
 pub struct Swim {
-    beat: f32 // how far into its stroke
+    beat: f32
     amp: f32
-    bend: f32 // the middle of the body
+    bend: f32
     bend_v: f32
-    tip: f32 // the tail, later and looser
+    tip: f32
     tip_v: f32
-    was: f32 // which way it pointed a moment ago
-    fin: f32 // how far the side fins stand out, 0 to 1
+    was: f32
+    fin: f32
 }
 
 pub fn still() -> Swim { Swim { beat: 0.0, amp: 0.3, bend: 0.0, bend_v: 0.0, tip: 0.0, tip_v: 0.0, was: 0.0, fin: 0.0 } }
 
-/// A fish that only drifts: a body, a ghost, a reflection.
 pub fn limp(x: f32, y: f32, ang: f32, t: f32) -> Fish {
     let s = still()
     s.beat = t * 9.0
@@ -28,7 +24,6 @@ pub fn limp(x: f32, y: f32, ang: f32, t: f32) -> Fish {
     Fish { x: x, y: y, vx: 0.0, vy: 0.0, ang: ang, swim: s }
 }
 
-/// Smooth randomness, -1 to 1, for anything that has a seed.
 pub fn wave(seed: i32, k: i32, x: f32) -> f32 {
     let i = std.f32.floor(x)
     let f = x - i
@@ -37,10 +32,8 @@ pub fn wave(seed: i32, k: i32, x: f32) -> f32 {
     (from + (pick(seed, n + 1) - from) * f * f * (3.0 - 2.0 * f)) * 2.0 - 1.0
 }
 
-/// A seed for what happens at a place: no new dice, so the rain stays the same.
 pub fn place_seed(x: f32, y: f32) -> i32 { (x * 16.0).to_i32() * 257 + (y * 16.0).to_i32() * 31 + 7 }
 
-/// The outline of something wet: uneven, but closed. -1 to 1 round the circle.
 pub fn lobes(seed: i32, a: f32) -> f32 {
     0.45 * std.f32.cos(2.0 * a + 6.28 * pick(seed, 71)) + 0.33 * std.f32.cos(3.0 * a + 6.28 * pick(seed, 72)) + 0.22 * std.f32.cos(5.0 * a + 6.28 * pick(seed, 73))
 }
@@ -68,7 +61,6 @@ pub fn tick_swim(mut s: Swim, ang: f32, pace: f32, coil: f32, seed: i32, dt: f32
     }
 }
 
-/// How far to the side the spine lies, u along the body from the nose back.
 fn curve(s: Swim, u: f32) -> f32 {
     let q = std.f32.max(0.0, (1.2 - u) / 6.8)
     q * q * (2.0 * s.bend + 2.4 * s.tip * q + 1.7 * s.amp * std.f32.sin(s.beat - 3.0 * q))
@@ -105,7 +97,6 @@ pub fn draw_fish_ink(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, f: Fish, alpha: f3
     }
 }
 
-/// Everything loose about what swims, once a tick, on pond time.
 pub fn tick_bodies(mut w: World, dt: f32) {
     let s = w.fish.swim
     tick_swim(mut s, w.fish.ang, if w.dead != 0 { 0.0 } else { std.f32.hypot(w.fish.vx, w.fish.vy) / 80.0 }, 0.0, w.run_id.to_i32(), dt)
@@ -120,7 +111,6 @@ pub fn tick_bodies(mut w: World, dt: f32) {
         let e = w.enemies[i]
         if e.active == 0 || e.dead != 0 { continue }
         let q = e.swim
-        // before it strikes the hunter winds up like a spring; the strike lets it go
         let coil = if e.kind == KIND_HUNTER && e.state == STATE_TELL { (if e.flank > 0.0 { 1.5 } else { -1.5 }) * ease_out(e.st / 0.3) } else { 0.0 }
         tick_swim(mut q, e.ang, std.f32.hypot(e.vx, e.vy) / 85.0, coil, enemy_seed(e), dt)
         w.enemies[i].swim = q
@@ -137,10 +127,9 @@ pub fn tick_bodies(mut w: World, dt: f32) {
     }
 }
 
-/// The hunter: a hollow body that coils and whips. Each has its own tail, and its own gaps in the skin.
 pub fn draw_hunter(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: f32, alpha: f32, tilt: f32) needs { std.Unsafe } {
     let own = enemy_seed(e)
-    let up = if e.age < SPAWN_FADE { 0.4 * std.f32.exp(-e.age * 7.0) * std.f32.cos(e.age * 22.0) } else { 0.0 } // bursting out
+    let up = if e.age < SPAWN_FADE { 0.4 * std.f32.exp(-e.age * 7.0) * std.f32.cos(e.age * 22.0) } else { 0.0 }
     let high = if e.dead == 0 { lift(w, e.x, e.y) } else { 0.0 }
     let scale = ENEMY_SCALE * (if e.dead != 0 && e.dead_t < 0.1 { 1.3 } else { 1.0 + up + 0.7 * high })
     let biting = bite(e) >= 0.0
@@ -173,10 +162,8 @@ pub fn draw_hunter(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     }
 }
 
-/// The puffer: a skin that wobbles, and twelve spines that each stand up on their own.
 pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: f32, alpha: f32) needs { std.Unsafe } {
     let own = enemy_seed(e)
-    // the pop overshoots, then settles on the size that hits you
     let pop = if e.state == STATE_PUFF && e.dead == 0 { std.f32.exp(-e.st * 7.0) } else { 0.0 }
     let breath = 0.25 * std.f32.sin(t * 3.1 + own.to_f32())
     let r = 3.0 + breath * (1.0 - e.puff) + 6.0 * e.puff * (1.0 + 0.4 * pop * std.f32.cos(e.st * 26.0))
@@ -187,7 +174,6 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     let tc = std.f32.cos(e.ang + spin)
     let ts = std.f32.sin(e.ang + spin)
     if air >= 0.0 { draw_let_go(p, gw, gh, e) }
-    // the skin rings like a bell after the pop, and never quite stops
     let ring = e.puff * (0.35 + 2.2 * pop)
     let y0 = std.f32.floor(e.y - r - 4.0).to_i32()
     let y1 = std.f32.floor(e.y + r + 4.0).to_i32()
@@ -209,7 +195,6 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
         let to_fish = std.f32.atan2(w.fish.y - e.y, w.fish.x - e.x)
         for i in 0..12i32 {
             let a = (i.to_f32() + 0.5 * (pick(own, i + 5) - 0.5)) * std.f32.TAU / 12.0 + t * 0.5 + spin
-            // they rise in a wave that starts on your side
             let late = 0.03 * (1.0 - std.f32.cos(a - to_fish))
             let up = if e.state == STATE_PUFF { ease_back((e.st - late) / 0.16) } else { 1.0 }
             let long = (1.2 + 1.3 * up + 6.0 * pop * up) * (0.85 + 0.3 * pick(own, i + 20)) + 0.3 * std.f32.sin(t * 9.0 + i.to_f32() * 2.4)
@@ -225,7 +210,6 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     for j in 0..2u64 {
         let v = signs[j]
         plot_enemy(p, gw, gh, e, e.x + tc * 1.2 - ts * v, e.y + ts * 1.2 + tc * v, alpha)
-        // the little fins row, a different stroke on each side
         let row = 0.9 * std.f32.sin(e.swim.beat * 1.6 + 1.1 * v)
         for k in 0..2i32 {
             let o = 3.6 + 0.9 * k.to_f32()
@@ -239,7 +223,6 @@ pub fn draw_puffer(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     }
 }
 
-/// The school: a kick runs from the first fish back to the last. Some are longer.
 pub fn draw_school(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, alpha: f32) needs { std.Unsafe } {
     let base = e.slot.to_u64() * SCHOOL_SIZE
     let hc = std.f32.cos(e.swim.was)
@@ -264,7 +247,6 @@ pub fn draw_school(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, 
     }
 }
 
-/// How far down the eel its light is, in segments. It hurries and lingers; `n` is 0 or 1, for now and then there are two.
 pub fn eel_pulse(clock: f32, n: i32) -> f32 {
     let run = clock * 20.0 + 7.0 * wave(41, 1, clock * 0.9) + 14.0 * n.to_f32()
     let lap = std.f32.floor(run / 28.0).to_i32()
@@ -281,7 +263,7 @@ pub fn draw_eel(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: 
             let a = k.to_f32() / 16.0 * std.f32.TAU
             plot_enemy(p, gw, gh, e, sg.x + std.f32.cos(a) * r, sg.y + std.f32.sin(a) * r, alpha)
         }
-        if i > 0 { // a frill along both sides, rippling to the tail
+        if i > 0 {
             let to = w.eel_segs[i - 1]
             let d = std.f32.max(0.1, std.f32.hypot(to.x - sg.x, to.y - sg.y))
             let nx = -(to.y - sg.y) / d
@@ -299,7 +281,6 @@ pub fn draw_eel(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World, e: Enemy, t: 
     for j in 0..2u64 { plot_enemy(p, gw, gh, e, e.x + std.f32.cos(e.ang + ea[j]) * 1.3, e.y + std.f32.sin(e.ang + ea[j]) * 1.3, alpha) }
 }
 
-/// True where a drop is about to land: nothing may lie under its warning.
 fn warned(w: World, x: f32, y: f32) -> bool {
     for i in 0..MAX_DROPS {
         let d = w.drops[i]
@@ -308,7 +289,6 @@ fn warned(w: World, x: f32, y: f32) -> bool {
     false
 }
 
-/// The eel's light on the water, under the drops: it pools on the outside of each bend.
 pub fn draw_eel_light(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, w: World) needs { std.Unsafe } {
     for j in 0..MAX_ENEMIES {
         let e = w.enemies[j]

@@ -1,14 +1,10 @@
 namespace game
 
-// Eaters put together from hard parts by rules: the zipper, the face of loose stones, and the strider.
 
 const TEETH: u64 = 13
 
-/// Which pair of teeth has the meal between it: the last to close.
 fn last_tooth(l: Life) -> f32 { 4.0 + std.f32.floor(l.a * 4.99) }
 
-/// Two rows of teeth. x of joint i is how far pair i stands open.
-/// In: it opens from the meal outwards. Bite: it locks tooth by tooth from both ends.
 pub fn tick_zip(mut c: Crew, l: Life, t: f32) {
     let at = last_tooth(l)
     let q = t - BITE
@@ -23,7 +19,6 @@ pub fn tick_zip(mut c: Crew, l: Life, t: f32) {
     }
 }
 
-/// The spine both rows sit on. Out: the shut pod crawls away along it.
 fn spine(i: f32, l: Life, o: Pose, t: f32) -> Pt {
     let unit = o.size / 26.0
     let z = left(t)
@@ -58,7 +53,6 @@ pub fn draw_zip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Po
             let fat = 4.2 * end * (0.6 + 0.4 * roll)
             thick(p, gw, gh, at, at, fat, fat, o.ink)
             if i > 0 { thick(p, gw, gh, was, at, 2.9 * end, 2.9 * end, o.ink) }
-            // a tooth is gone in an old one
             let gone = l.age > 1 && i == 2 + (pick(l.body, 65) * 8.0).to_u64()
             if (i.to_i32() + side) % 2 == 0 && !gone {
                 let long = (4.6 * unit + std.f32.min(5.0, g * 0.8)) * sd
@@ -68,7 +62,7 @@ pub fn draw_zip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Po
         }
     }
     if z > 0.75 { return }
-    for i in 1..TEETH - 1 { // the seam, where it is shut
+    for i in 1..TEETH - 1 {
         if c.j[i].x > 2.0 || c.j[i + 1].x > 2.0 { continue }
         let a = spine(i.to_f32(), l, o, t)
         let b = spine(i.to_f32() + 1.0, l, o, t)
@@ -77,7 +71,6 @@ pub fn draw_zip(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o: Po
     }
 }
 
-/// One stone of a face: its place, how big, how many corners, its turn, and whether it is an eye or the jaw.
 @derive(Copy, Eq)
 struct Stone {
     x: f32
@@ -89,10 +82,10 @@ struct Stone {
     jaw: bool
 }
 
-fn stones(l: Life) -> u64 { if l.b < 0.6 || l.age > 1 { 12 } else { 10 } } // with horns or without
+fn stones(l: Life) -> u64 { if l.b < 0.6 || l.age > 1 { 12 } else { 10 } }
 
 fn stone(i: u64, l: Life) -> Stone {
-    let k = (i / 2).to_i32() // they come in pairs; the two of pair 0 are the nose and the brow
+    let k = (i / 2).to_i32()
     let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
     let a = pick(l.body, 70 + k)
     let b = pick(l.body, 80 + k)
@@ -110,7 +103,6 @@ fn stone(i: u64, l: Life) -> Stone {
     }
 }
 
-/// In: loose stones find their places, one after another. Out: they let go of each other and drift apart.
 pub fn tick_stones(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
     let unit = o.size / 26.0
     let cs = std.f32.cos(o.ang)
@@ -123,7 +115,7 @@ pub fn tick_stones(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
         let x = s.x * (1.0 + 0.12 * o.gape + swell(l, t)) * unit
         let y = (s.y * (1.0 + swell(l, t)) + (if s.jaw { 11.0 * o.gape - 4.0 } else { 3.0 - 7.0 * o.gape }) + 3.0 * gulp(l, t, (s.y + 24.0) / 44.0)) * unit
         let p = c.j[i]
-        let turn = c.j[20 + i] // x is its spin
+        let turn = c.j[20 + i]
         if c.born == 0 {
             let a = i.to_f32() * 2.4 + one
             p = Joint { x: o.x + std.f32.cos(a) * (36.0 + 10.0 * one), y: o.y + std.f32.sin(a) * (36.0 + 10.0 * one), vx: 0.0, vy: 0.0 }
@@ -166,7 +158,7 @@ pub fn draw_stones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o:
                 let dy = y.to_f32() + 0.5 - q.y
                 let d = std.f32.hypot(dx, dy) * std.f32.cos(std.f32.rem_euclid(std.f32.atan2(dy, dx) - turn, part) - part * 0.5)
                 if d < flat { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), INK_DARK) }
-                else if d < flat + 1.1 { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), 0) } // a gap to the next stone
+                else if d < flat + 1.1 { plot_ink(p, gw, gh, x.to_f32(), y.to_f32(), 0) }
             }
         }
         if s.eye > 0.0 && t > 0.7 && go < 0.3 { eye_at(p, gw, gh, q.x, q.y, s.eye * o.size / 26.0, l, t) }
@@ -176,9 +168,6 @@ pub fn draw_stones(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o:
 fn legs_of(l: Life) -> u64 { std.num.min(8i32, 5 + (l.a * 2.99).to_i32() + l.age.to_i32() / 2).to_u64() }
 fn leg_way(i: u64, l: Life) -> f32 { (i.to_f32() + 0.5 + 0.3 * l.part[i]) / legs_of(l).to_f32() * std.f32.TAU }
 
-/// Joint 0 is the body, 1 to 8 the feet, 10 to 17 where each step began (vx: how far the step is).
-/// In: it walks in over the pond. Bite: it crouches. Out: it strides off, faster and faster.
-/// No step is drawn beforehand: a foot moves when it is left too far behind and its neighbours stand.
 pub fn tick_strider(w: World, mut c: Crew, l: Life, o: Pose, t: f32) {
     let from = pick(l.seed, 70) * std.f32.TAU
     let away = from + std.f32.PI + (pick(l.seed, 71) - 0.5) * 2.0
@@ -248,7 +237,7 @@ pub fn draw_strider(p: std.ffi.MutPtr<u8>, gw: u64, gh: u64, c: Crew, l: Life, o
     let mid = spot(b)
     brush(p, gw, gh, mid, mid, r + 1.2, r + 1.2, o.ink, 0)
     thick(p, gw, gh, mid, mid, r, r, o.ink)
-    if o.gape > 0.08 { // the mouth, underneath, with its teeth
+    if o.gape > 0.08 {
         for y in -13..=13i32 {
             for x in -13..=13i32 {
                 let px = std.f32.floor(b.x) + x.to_f32()

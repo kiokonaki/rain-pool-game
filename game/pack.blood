@@ -1,7 +1,5 @@
 namespace game
 
-// The little ones think for themselves. The first is the leader: it is bigger and takes the best place;
-// the rest look for a gap, shove each other, and let it through. They only ever gather round the meal.
 
 pub fn pack_size(l: Life) -> u64 { std.num.min(7i32, 4 + (l.a * 2.99).to_i32() + l.age.to_i32()).to_u64() }
 
@@ -14,7 +12,7 @@ pub fn tick_pack(w: World, mut c: Crew, m: Spot, l: Life, o: Pose, t: f32) {
         let one = l.part[i]
         let k = i.to_f32()
         let p = c.j[i]
-        let face = c.j[8 + i] // x is where it looks
+        let face = c.j[8 + i]
         if c.born == 0 {
             let a = (k + 0.5 * one) * std.f32.TAU / count.to_f32()
             p = Joint { x: o.x + 40.0 * std.f32.cos(a), y: o.y + 40.0 * std.f32.sin(a), vx: 0.0, vy: 0.0 }
@@ -24,7 +22,6 @@ pub fn tick_pack(w: World, mut c: Crew, m: Spot, l: Life, o: Pose, t: f32) {
         let dy = p.y - o.y
         let me = std.f32.atan2(dy, dx)
         let q = t - BITE
-        // each leaves when it has had enough, the leader last
         let late = smoothstep(0.0, 0.25, left(t) - (if i == 0 { 0.4 } else { 0.35 * one }))
         let place = (if i == 0 { 12.0 } else { 17.0 }) * unit
         let near = 34.0 - (34.0 - place) * smoothstep(0.2, 1.0, t) + (3.0 * std.f32.sin(t * 6.0 + one * 20.0) + 4.0 * smoothstep(BITE - 0.35, BITE - 0.12, t)) * (1.0 - smoothstep(BITE - 0.1, BITE, t))
@@ -46,7 +43,6 @@ pub fn tick_pack(w: World, mut c: Crew, m: Spot, l: Life, o: Pose, t: f32) {
         p.vx = p.vx + ax
         p.vy = p.vy + ay
         pull(mut p, x, y, 95.0, 0.55)
-        // it looks where it swims, and at the meal once it is there
         let there = smoothstep(0.55, 0.95, t) * (1.0 - smoothstep(0.0, 0.5, late))
         let to = if there > 0.5 { me + std.f32.PI } else { std.f32.atan2(p.vy, p.vx) }
         let turn = Joint { x: face.x, y: 0.0, vx: face.vx, vy: 0.0 }
@@ -56,7 +52,6 @@ pub fn tick_pack(w: World, mut c: Crew, m: Spot, l: Life, o: Pose, t: f32) {
     }
 }
 
-/// One of them: x is ahead, 1 about its length.
 fn little_one(x: f32, y: f32, snap: f32, t: f32, k: f32) -> bool {
     if oval(x, y, 0.38, 0.27) < 1.0 {
         if std.f32.hypot(x - 0.06, y.abs() - 0.14) < 0.055 { return false }

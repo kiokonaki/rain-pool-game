@@ -63,7 +63,7 @@ test "one that comes back in a run is the same one, older; a new run forgets it"
         let rng = w
         rng_next_u32(mut rng)
         feed(mut w, 50.0, 50.0, KIND_HUNTER)
-        assert w.rng == rng.rng // one roll of the dice, or the rain would change
+        assert w.rng == rng.rng
         let m = w.meals[0]
         let k = m.look.to_u64()
         assert m.age == times[k] && (m.age == 0 || m.body == bodies[k])
@@ -81,7 +81,7 @@ test "the ones made of loose parts are on the meal at the bite, and the zipper i
         for n in 0..16i32 {
             let w = still_pond()
             w.meals[0] = meal(look, n)
-            for i in 0..109u32 { tick_depths(mut w, 0.0166) } // 1.81 s
+            for i in 0..109u32 { tick_depths(mut w, 0.0166) }
             let c = w.crews[0]
             let x: f32 = 0.0
             let y: f32 = 0.0

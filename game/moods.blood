@@ -1,7 +1,5 @@
 namespace game
 
-// The nerves of an eater: its mood, what the meal does to it on the way down, and the rival that
-// sometimes comes for the same body. Looks only. Every offset here is back at nothing for the bite.
 
 pub const GREEDY: u32 = 0
 pub const SHY: u32 = 1
@@ -10,7 +8,6 @@ pub const PLAYFUL: u32 = 3
 pub const LAZY: u32 = 4
 pub const ALONE: u32 = 99
 
-/// How far something makes the eater leave its place.
 @derive(Copy, Eq)
 pub struct Sway {
     x: f32
@@ -19,7 +16,6 @@ pub struct Sway {
     turn: f32
 }
 
-/// Who else wants this meal: the look of a second eater, or ALONE. Only the hard ones fight.
 pub fn rival_of(m: Spot) -> u32 {
     if pick(m.seed, 31) > 0.17 { return ALONE }
     let hard: [u32; 6] = [0, 2, 3, 4, 5, 8]
@@ -27,7 +23,6 @@ pub fn rival_of(m: Spot) -> u32 {
     if hard[k] == m.look { hard[(k + 1) % 6] } else { hard[k] }
 }
 
-/// The rival as an eater of its own.
 pub fn rival_spot(m: Spot) -> Spot {
     let other = m
     other.look = rival_of(m)
@@ -39,12 +34,10 @@ pub fn rival_spot(m: Spot) -> Spot {
 
 pub fn mood_of(seed: i32) -> u32 { (pick(seed, 30) * 4.99).to_u32() }
 
-/// 1 until just before the bite, then 0.
 fn before(d: f32) -> f32 { 1.0 - smoothstep(BITE - 0.32, BITE - 0.07, d) }
 
 fn hop(d: f32) -> f32 { std.f32.sin(d * 5.2).abs() * smoothstep(0.3, 0.6, d) * before(d) }
 
-/// What its mood does to the way it moves.
 pub fn mood_sway(l: Life, d: f32) -> Sway {
     let q = d - BITE
     let home = before(d)
@@ -52,23 +45,23 @@ pub fn mood_sway(l: Life, d: f32) -> Sway {
     let far: f32 = 0.0
     let size: f32 = 1.0
     let turn: f32 = 0.0
-    if l.mood == GREEDY { // it shakes its food, and is all over it
+    if l.mood == GREEDY {
         size = 1.0 + 0.1 * smoothstep(0.2, 0.7, d)
         far = 3.2 * std.f32.sin(d * 17.0) * smoothstep(0.7, 1.0, d) * home + 2.6 * std.f32.sin(q * 23.0) * smoothstep(0.05, 0.2, q) * (1.0 - smoothstep(0.5, 0.72, q))
-    } else if l.mood == SHY { // it peeks from afar, darts in, and backs off with its bite
+    } else if l.mood == SHY {
         let peek = smoothstep(0.55, 0.72, d) * (1.0 - smoothstep(0.92, 1.05, d))
         far = (23.0 - 12.0 * peek) * home + 15.0 * smoothstep(0.12, 0.45, q)
         size = 1.0 - (0.34 - 0.2 * peek) * home - 0.14 * smoothstep(0.12, 0.45, q)
         turn = 0.3 * std.f32.sin(d * 8.0) * home
-    } else if l.mood == SLY { // it goes round and round, closer and closer
+    } else if l.mood == SLY {
         from = from + l.way * (5.4 * smoothstep(0.0, 1.5, d) + 1.6 * std.f32.max(0.0, q))
         far = (22.0 - 8.0 * smoothstep(0.4, 1.2, d)) * home + 7.0 * smoothstep(0.1, 0.6, q)
         size = 1.0 - 0.18 * home
-    } else if l.mood == PLAYFUL { // it bats its food about first
+    } else if l.mood == PLAYFUL {
         far = 15.0 * home - 10.0 * hop(d)
         turn = 0.34 * std.f32.sin(d * 10.0) * home + 0.4 * std.f32.sin(q * 12.0) * smoothstep(0.1, 0.3, q)
         size = 1.0 + 0.1 * hop(d)
-    } else { // it can hardly be bothered
+    } else {
         far = 7.0 * home + 5.0 * smoothstep(0.1, 0.9, q)
         turn = 0.3 * std.f32.sin(d * 2.1) * home
         size = 1.04
@@ -76,8 +69,6 @@ pub fn mood_sway(l: Life, d: f32) -> Sway {
     Sway { x: std.f32.cos(from) * far, y: std.f32.sin(from) * far, size: size, turn: turn }
 }
 
-/// Two on one meal: how far along the line between them, first the winner, then the other.
-/// They grab it, tug, and at the bite the winner has it and the other is thrown back.
 pub fn tug(d: f32) -> (f32, f32, f32) {
     let hold = smoothstep(0.35, 0.95, d) * (1.0 - smoothstep(BITE - 0.24, BITE - 0.05, d))
     let pull = 5.5 * std.f32.sin(d * 9.0) * smoothstep(0.9, 1.1, d) * (1.0 - smoothstep(BITE - 0.24, BITE - 0.05, d))
@@ -88,7 +79,6 @@ pub fn tug(d: f32) -> (f32, f32, f32) {
 
 pub fn tug_way(m: Spot) -> f32 { pick(m.seed, 35) * std.f32.TAU }
 
-/// Where the body is pushed and pulled to before the bite.
 pub fn meal_shift(m: Spot, d: f32) -> (f32, f32) {
     let a: f32 = 0.0
     let far: f32 = 0.0
@@ -102,14 +92,12 @@ pub fn meal_shift(m: Spot, d: f32) -> (f32, f32) {
     (std.f32.cos(a) * far, std.f32.sin(a) * far)
 }
 
-/// A puffer blows it up from inside, until it goes down.
 pub fn swell(l: Life, d: f32) -> f32 {
     if l.kind != KIND_PUFFER { return 0.0 }
     let q = d - BITE
     0.3 * smoothstep(0.04, 0.2, q) * (1.0 - smoothstep(0.52, 0.7, q)) * (1.0 + 0.16 * std.f32.sin(q * 27.0))
 }
 
-/// The bulge that travels through it: 0 to 1 at the place `along`, from the mouth (0) outwards.
 pub fn gulp(l: Life, d: f32, along: f32) -> f32 {
     let q = d - BITE
     if q <= 0.0 || q > 1.3 { return 0.0 }
@@ -128,7 +116,6 @@ pub fn gulp(l: Life, d: f32, along: f32) -> f32 {
     most
 }
 
-/// The body's own softness: outer parts trail behind a move, and swallowed things push it out.
 pub fn give(u: f32, v: f32, t: f32, l: Life) -> (f32, f32) {
     let loose = smoothstep(0.35, 1.2, std.f32.hypot(u, v))
     let x = u - l.hx * loose
@@ -137,7 +124,7 @@ pub fn give(u: f32, v: f32, t: f32, l: Life) -> (f32, f32) {
     if q <= 0.0 || q > 1.3 || (l.kind != KIND_EEL && l.kind != KIND_SCHOOL) { return (x, y) }
     let many: i32 = if l.kind == KIND_EEL { 1 } else { 3 }
     let on = smoothstep(0.0, 0.12, q) * (1.0 - smoothstep(1.0, 1.3, q))
-    for i in 0..many { // each one is a lens
+    for i in 0..many {
         let k = i.to_f32()
         let a = pick(l.seed, 50 + i) * std.f32.TAU + 0.5 * std.f32.sin(q * (9.0 + 9.0 * k) + k * 2.0)
         let r = if many == 1 { 1.15 * q } else { 0.5 + 0.35 * std.f32.sin(q * 11.0 + k * 2.1) }
@@ -151,7 +138,6 @@ pub fn give(u: f32, v: f32, t: f32, l: Life) -> (f32, f32) {
     (x, y)
 }
 
-/// Old wounds: one from its third visit on, two from its fourth.
 pub fn scarred(u: f32, v: f32, l: Life) -> bool {
     for i in 0..std.num.min(2i32, l.age.to_i32() - 1) {
         let a = pick(l.body, 60 + i) * std.f32.TAU

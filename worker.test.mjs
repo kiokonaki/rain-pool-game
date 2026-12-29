@@ -1,4 +1,3 @@
-// node --test: the score checks that guard the global board.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeToken, checkScore } from "./src/worker.js";
